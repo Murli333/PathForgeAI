@@ -1,56 +1,58 @@
 priority,skill,learning_phase,requirement_level,skill_demand_pct,role_priority_score,task_based_score,exposure_status
-1,etl,Phase 1 - Core Skills,Core,53.57142857142857,0.38805976110594226,0.6,Available - preliminary
-2,communication,Phase 2 - Important Skills,Common,39.285714285714285,0.6723544973544973,0.36,Available - preliminary
-3,agile,Phase 2 - Important Skills,Common,25.0,0.45284027366620616,0.4,Available - preliminary
-4,collaboration,Phase 2 - Important Skills,Common,25.0,0.42236530491415036,0.39999999999999997,Available - preliminary
-5,leadership,Phase 2 - Important Skills,Common,25.0,0.40036017367278465,,Pending analysis
-6,snowflake,Phase 2 - Important Skills,Common,39.285714285714285,0.2745418534494911,0.6000000000000001,Available - preliminary
-7,data warehousing,Phase 2 - Important Skills,Common,35.714285714285715,0.24563609536966552,0.6799999999999999,Available - preliminary
-8,databricks,Phase 2 - Important Skills,Common,28.57142857142857,0.2153753982350785,0.52,Available - preliminary
-9,data pipelines,Phase 2 - Important Skills,Common,25.0,0.2148986908756003,,Pending analysis
-10,go,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.24219717687746106,,Pending analysis
-11,oracle,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.18054662757149437,,Pending analysis
-12,power bi,Phase 3 - Supporting Skills,Supporting,17.857142857142858,0.17843445450017387,,Pending analysis
-13,mentoring,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.16803123854633623,0.39999999999999997,Available - preliminary
-14,kafka,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.15553182591370868,0.49999999999999994,Available - preliminary
-15,data visualization,Phase 3 - Supporting Skills,Supporting,14.285714285714285,0.15327187121148045,0.5,Available - preliminary
-16,powershell,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.14156563947860573,,Pending analysis
-17,apache,Phase 3 - Supporting Skills,Supporting,14.285714285714285,0.1343323277603917,0.4666666666666666,Available - preliminary
-18,css,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.13011596981401596,0.6000000000000001,Available - preliminary
-19,mysql,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.10877855780164838,0.7000000000000001,Available - preliminary
-20,encryption,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.1041341265142331,0.4666666666666666,Available - preliminary
-21,hadoop,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.0952695781292584,,Pending analysis
-22,microsoft sql server,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.08781917543018786,,Pending analysis
-23,airflow,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.07573467910945708,,Pending analysis
-24,salesforce,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.0744025299087466,,Pending analysis
-25,dbt,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.0735900833591775,,Pending analysis
-26,bigquery,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.07111656188032742,,Pending analysis
-27,elasticsearch,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.060169913633501555,,Pending analysis
-28,java,Phase 4 - Optional Skills,Rare,3.571428571428571,0.303466642232184,0.52,Available - preliminary
-29,ci/cd,Phase 4 - Optional Skills,Rare,3.571428571428571,0.21612370426757638,0.68,Available - preliminary
-30,linux,Phase 4 - Optional Skills,Rare,3.571428571428571,0.1863657936038043,0.6000000000000001,Available - preliminary
-31,scrum,Phase 4 - Optional Skills,Rare,3.571428571428571,0.16866630014942624,,Pending analysis
-32,r,Phase 4 - Optional Skills,Rare,3.571428571428571,0.16803476275057092,0.6,Available - preliminary
-33,problem solving,Phase 4 - Optional Skills,Rare,3.571428571428571,0.15021027751933613,,Pending analysis
-34,jenkins,Phase 4 - Optional Skills,Rare,3.571428571428571,0.14225685340250172,,Pending analysis
-35,windows,Phase 4 - Optional Skills,Rare,3.571428571428571,0.139099166408225,0.7333333333333334,Available - preliminary
-36,microservices,Phase 4 - Optional Skills,Rare,3.571428571428571,0.136803264822803,0.6000000000000001,Available - preliminary
-37,bash,Phase 4 - Optional Skills,Rare,3.571428571428571,0.11174899207758887,,Pending analysis
-38,microsoft azure,Phase 4 - Optional Skills,Rare,3.571428571428571,0.10927547059873881,0.6000000000000001,Available - preliminary
-39,scala,Phase 4 - Optional Skills,Rare,3.571428571428571,0.10906166887516798,,Pending analysis
-40,tableau,Phase 4 - Optional Skills,Rare,3.571428571428571,0.10121021173419043,,Pending analysis
-41,critical thinking,Phase 4 - Optional Skills,Rare,3.571428571428571,0.09300022554907102,,Pending analysis
-42,postgresql,Phase 4 - Optional Skills,Rare,3.571428571428571,0.08313245369195635,0.6000000000000001,Available - preliminary
-43,presentation skills,Phase 4 - Optional Skills,Rare,3.571428571428571,0.07737296418468709,0.5,Available - preliminary
-44,shell scripting,Phase 4 - Optional Skills,Rare,3.571428571428571,0.072603541120415,0.6000000000000001,Available - preliminary
-45,decision making,Phase 4 - Optional Skills,Rare,3.571428571428571,0.0713865159247042,,Pending analysis
-46,network security,Phase 4 - Optional Skills,Rare,3.571428571428571,0.06997871380642251,,Pending analysis
-47,amazon web services,Phase 4 - Optional Skills,Rare,3.571428571428571,0.06529810068886446,,Pending analysis
-48,redis,Phase 4 - Optional Skills,Rare,3.571428571428571,0.06227856250058737,,Pending analysis
-49,perl,Phase 4 - Optional Skills,Rare,3.571428571428571,0.057940032140742614,,Pending analysis
-50,sap,Phase 4 - Optional Skills,Rare,3.571428571428571,0.05601252737131956,,Pending analysis
-51,apache spark,Phase 4 - Optional Skills,Rare,3.571428571428571,0.045141532042064905,,Pending analysis
-52,redux,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03914192675293919,,Pending analysis
-53,red hat,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03622435554051895,,Pending analysis
-54,looker,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03455012358209516,,Pending analysis
-55,presto,Phase 4 - Optional Skills,Rare,3.571428571428571,0.030744452902534608,,Pending analysis
+1,microsoft azure,Phase 1 - Core Skills,Core,53.57142857142857,0.5697488790014857,0.6000000000000001,Available - preliminary
+2,etl,Phase 1 - Core Skills,Core,53.57142857142857,0.4020226356487637,0.6,Available - preliminary
+3,communication,Phase 2 - Important Skills,Common,35.714285714285715,0.6741466498103666,0.36,Available - preliminary
+4,problem solving,Phase 2 - Important Skills,Common,21.428571428571427,0.4766068287272177,,Pending analysis
+5,agile,Phase 2 - Important Skills,Common,25.0,0.4611601817091171,0.4,Available - preliminary
+6,amazon web services,Phase 2 - Important Skills,Common,25.0,0.4564725448038337,,Pending analysis
+7,collaboration,Phase 2 - Important Skills,Common,25.0,0.43081354595636556,0.39999999999999997,Available - preliminary
+8,leadership,Phase 2 - Important Skills,Common,25.0,0.41016738671824976,,Pending analysis
+9,microsoft sql server,Phase 2 - Important Skills,Common,28.57142857142857,0.28803487540235106,,Pending analysis
+10,apache spark,Phase 2 - Important Skills,Common,32.142857142857146,0.27001777903162294,,Pending analysis
+11,snowflake,Phase 2 - Important Skills,Common,35.714285714285715,0.26155793518669185,0.6000000000000001,Available - preliminary
+12,data warehousing,Phase 2 - Important Skills,Common,35.714285714285715,0.2536106887942514,0.6799999999999999,Available - preliminary
+13,databricks,Phase 2 - Important Skills,Common,28.57142857142857,0.22415276391005823,0.52,Available - preliminary
+14,data pipelines,Phase 2 - Important Skills,Common,21.428571428571427,0.21385315376816297,,Pending analysis
+15,google cloud platform,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.2108536342304852,0.6,Available - preliminary
+16,power bi,Phase 3 - Supporting Skills,Supporting,17.857142857142858,0.20363069201017156,,Pending analysis
+17,artificial intelligence,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.2026339011903719,0.7,Available - preliminary
+18,decision making,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.19720318453123148,,Pending analysis
+19,c#,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.17138026041250434,,Pending analysis
+20,kafka,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.1684379101140689,0.49999999999999994,Available - preliminary
+21,data structures and algorithms,Phase 3 - Supporting Skills,Supporting,14.285714285714285,0.1651686721234605,,Pending analysis
+22,mentoring,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.16038655552806083,0.39999999999999997,Available - preliminary
+23,oracle,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.15665984326722082,,Pending analysis
+24,postgresql,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.15604313762116268,0.6000000000000001,Available - preliminary
+25,powershell,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.15337748644066002,,Pending analysis
+26,css,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.14580214099402744,0.6000000000000001,Available - preliminary
+27,data visualization,Phase 3 - Supporting Skills,Supporting,10.714285714285714,0.13931878819506963,0.5,Available - preliminary
+28,encryption,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.11553217220000711,0.4666666666666666,Available - preliminary
+29,mysql,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.11420355908001575,0.7000000000000001,Available - preliminary
+30,hadoop,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.10268835037738919,,Pending analysis
+31,airflow,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.08370190442169764,,Pending analysis
+32,bigquery,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.07932262033944326,,Pending analysis
+33,dbt,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.07913221668369308,,Pending analysis
+34,salesforce,Phase 3 - Supporting Skills,Supporting,7.142857142857142,0.0735195213093224,,Pending analysis
+35,java,Phase 4 - Optional Skills,Rare,3.571428571428571,0.30407174968201867,0.52,Available - preliminary
+36,ci/cd,Phase 4 - Optional Skills,Rare,3.571428571428571,0.24997857657982078,0.68,Available - preliminary
+37,linux,Phase 4 - Optional Skills,Rare,3.571428571428571,0.20546371835471985,0.6000000000000001,Available - preliminary
+38,rest api,Phase 4 - Optional Skills,Rare,3.571428571428571,0.20181908908580248,0.6,Available - preliminary
+39,scrum,Phase 4 - Optional Skills,Rare,3.571428571428571,0.18922970046688614,,Pending analysis
+40,jenkins,Phase 4 - Optional Skills,Rare,3.571428571428571,0.15822928932978875,,Pending analysis
+41,html,Phase 4 - Optional Skills,Rare,3.571428571428571,0.13608264818507526,0.7333333333333334,Available - preliminary
+42,microservices,Phase 4 - Optional Skills,Rare,3.571428571428571,0.12896525843384687,0.6000000000000001,Available - preliminary
+43,bash,Phase 4 - Optional Skills,Rare,3.571428571428571,0.12372915790071665,,Pending analysis
+44,tableau,Phase 4 - Optional Skills,Rare,3.571428571428571,0.1114565470453493,,Pending analysis
+45,shell scripting,Phase 4 - Optional Skills,Rare,3.571428571428571,0.10193636425783978,0.6000000000000001,Available - preliminary
+46,critical thinking,Phase 4 - Optional Skills,Rare,3.571428571428571,0.10169625345302205,,Pending analysis
+47,scala,Phase 4 - Optional Skills,Rare,3.571428571428571,0.1016052640954069,,Pending analysis
+48,presentation skills,Phase 4 - Optional Skills,Rare,3.571428571428571,0.0811410835725214,0.5,Available - preliminary
+49,network security,Phase 4 - Optional Skills,Rare,3.571428571428571,0.0726495860224941,,Pending analysis
+50,redis,Phase 4 - Optional Skills,Rare,3.571428571428571,0.06624831621545894,,Pending analysis
+51,perl,Phase 4 - Optional Skills,Rare,3.571428571428571,0.06453468331370724,,Pending analysis
+52,elasticsearch,Phase 4 - Optional Skills,Rare,3.571428571428571,0.044074715261081684,,Pending analysis
+53,redux,Phase 4 - Optional Skills,Rare,3.571428571428571,0.04262394050355148,,Pending analysis
+54,apache,Phase 4 - Optional Skills,Rare,3.571428571428571,0.04138631674117524,0.4666666666666666,Available - preliminary
+55,red hat,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03926912918851935,,Pending analysis
+56,looker,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03724714346373857,,Pending analysis
+57,presto,Phase 4 - Optional Skills,Rare,3.571428571428571,0.03294031386995551,,Pending analysis
