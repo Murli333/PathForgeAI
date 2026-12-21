@@ -1,102 +1,220 @@
-export type RequirementLevel = 'Core' | 'Common' | 'Supporting' | 'Rare';
+// Shapes returned by the PathForge backend (see backend/schemas).
+// The UI shows the word labels (fit_label, importance_label, ...) and never the raw scores.
 
-export type AIExposureClassification = 'AI-substitutable' | 'AI-augmented' | 'AI-complementary' | 'Pending analysis';
-
-export interface TaskBreakdown {
-  task: string;
-  classification: AIExposureClassification;
-  reason: string;
+export interface FeedbackItem {
+  severity: 'high' | 'medium' | 'low';
+  check: string;
+  message: string;
+  skills: string[];
 }
 
-export interface AIExposureDetail {
-  skill: string;
-  classification: AIExposureClassification;
-  exposure_score: number | null;
-  summary: string;
-  tasks: TaskBreakdown[];
+export interface ResumeProfile {
+  file_type: string | null;
+  skill_count: number;
+  skills: { skill: string; category: string; evidence_strength: string }[];
+  feedback: FeedbackItem[];
 }
 
-export interface SkillDemandItem {
-  skill: string;
-  job_count: number;
-  demand_pct: number;
-  category: string;
+/** What this browser remembers about the user. No resume text is kept. */
+export interface Profile {
+  profileId: string;
+  skills: string[];
+  evidence: Record<string, string>; // skill -> demonstrated | certified | listed | mentioned
+  learned: string[];                // skills ticked off in the plan
+  targetRole: string | null;        // null = let PathForge suggest one
+  fileName: string | null;
+  feedback: FeedbackItem[];
 }
 
-export interface RolePrioritySkill {
-  role: string;
-  skill: string;
-  job_count: number;
-  role_job_count: number;
-  skill_demand_pct: number;
-  requirement_level: RequirementLevel;
-  market_demand_score: number | null;
-  transferability_score: number | null;
-  task_based_score: number | null;
-  resilience_score: number | null;
-  exposure_status: string;
-  role_priority_score: number;
-}
-
-export interface MissingSkill {
-  skill: string;
-  requirement_level: RequirementLevel;
-  role_demand_pct: number;
-  priority_score: number;
-  category?: string;
-}
-
-export interface RoadmapStep {
+export interface PlanStep {
   step: number;
   skill: string;
-  phase: string;
-  requirement_level: RequirementLevel;
-  role_demand_pct: number;
-  priority_score: number;
-  status: 'not_started' | 'in_progress' | 'completed';
-  reason?: string;
-  estimated_effort?: string;
+  importance_label: string;
+  plain_reason: string;
+  requirement_level: string;
+  builds_on: { skill: string }[];
 }
 
-export interface CareerAnalysisResult {
-  target_role: string;
-  current_skill_count: number;
-  matched_skill_count: number;
-  missing_skill_count: number;
-  match_percentage: number;
+export interface RoleMatch {
+  rank: number;
+  role: string;
+  fit_label: string;
   matched_skills: string[];
-  missing_skills: MissingSkill[];
-  resilience_score: number;
-  market_demand_score: number;
-  transferability_score: number;
-  ai_exposure_score: number;
+  missing_core_skills: string[];
 }
 
-export interface UserProfile {
+export interface Plan {
+  target_role: string;
+  target_role_source: 'user' | 'best_match';
+  where_you_stand: {
+    stage: string;
+    stage_index: number;
+    stage_count: number;
+    guidance: string;
+    core_status: 'all' | 'some' | 'none' | 'none_required';
+  };
+  start_here: PlanStep | null;
+  quick_wins: { skill: string; builds_on: { skill: string } }[];
+  strengths: { skill: string; evidence_strength: string }[];
+  strengths_needing_evidence: string[];
+  roadmap: PlanStep[];
+  relevant_roles: { roles: RoleMatch[] };
+}
+
+/** The progress tracker's view of one browser profile (backend/repositories/progress_store.py). */
+export interface Journey {
+  profile: {
+    skills: string[];
+    evidence: Record<string, string>;
+    learned: string[];
+    target_role: string | null;
+    stage: string | null;
+  } | null;
+  started_at: string | null;
+  learned_count: number;
+  learned_this_week: number;
+  streak_days: number;
+  week: { day: string; active: boolean }[];
+  goal: string | null;
+  stage: string | null;
+  stage_history: { stage: string; at: string }[];
+  timeline: { kind: string; text: string; at: string }[];
+}
+
+export interface SkillOutlook {
+  skill: string;
+  category: string | null;
+  in_dataset: boolean;
+  outlook_label: string | null;
+  ai_label: string | null;
+}
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface CopilotReply {
+  reply: string;
+  follow_ups: string[];
+  source: string;
+  note: string | null;
+}
+
+// ---------------------------------------------------------------- Job Hunter
+export type PermissionId = 'web_search' | 'apply';
+/** What happens with the employer's account (backend: JobHunterAgent.account_state). */
+export type AccountState = 'register' | 'sign_in' | 'account_unknown' | 'check_needed' | 'password_compromised';
+
+/** Remembered per employer. There is no password in here, by design. */
+export interface EmployerAccount {
+  employer: string;
+  site: string;
+  has_account: boolean;
+  check_result: 'passed' | 'compromised' | null;
+  checked_at: string | null;
+  state: AccountState;
+  updated_at: string;
+}
+
+export interface HunterInfo {
   name: string;
+  tagline: string;
+  permissions: { id: PermissionId; title: string; allows: string; if_denied: string }[];
+  steps: string[];
+  novelty: { title: string; text: string }[];
+  sources: { name: string; site_url: string }[];
+  limits: string[];
+}
+
+export interface HunterJob {
+  job_key: string;
   title: string;
-  targetRole: string;
-  currentSkills: string[];
-  experienceLevel: 'Entry-Level' | 'Mid-Level' | 'Senior' | 'Lead';
-  email: string;
-  profileCompletion: number;
-  resumeFileName: string;
-  resumeUploadedDate: string;
+  company: string;
+  location: string | null;
+  workplace_type: string;
+  source_name: string;
+  source_url: string;
+  application_url: string;
+  posted_at: string | null;
+  excerpt: string;
+  fit_label: string;
+  matched_skills: string[];
+  missing_skills: string[];
+  reasons: string[];
+  application_status: 'handed_off' | 'applied' | null;
+  apply_site: string;
+  account: EmployerAccount | null;
 }
 
-export interface AnalysisHistoryItem {
+export interface HunterOption {
   id: string;
-  timestamp: string;
-  targetRole: string;
-  matchPercentage: number;
-  resilienceScore: number;
-  missingCount: number;
+  label: string;
 }
 
-export interface ChatMessage {
-  id: string;
-  sender: 'user' | 'assistant';
-  text: string;
-  timestamp: string;
-  suggestedActions?: string[];
+export interface FindResult {
+  mode: 'search_links' | 'links_only' | 'can_apply';
+  apply_blocked_reason: string | null;
+  message: string;
+  roles_searched: string[];
+  jobs: HunterJob[];
+  sources: { name: string; site_url: string; status: string; jobs_found: number }[];
+  search_links: { role: string; links: { site: string; url: string }[] }[];
+  options: HunterOption[];
+}
+
+export interface PreparedItem {
+  job_key: string;
+  title: string;
+  company: string;
+  status: 'ready' | 'already_applied' | 'account_unknown' | 'check_needed' | 'password_compromised';
+  message?: string;
+  account_step?: 'register' | 'sign_in';
+  apply_site?: string;
+  source_name?: string;
+  application_url?: string;
+  fit_label?: string;
+  skills_you_bring?: string[];
+  skills_you_cannot_show_yet?: string[];
+  note?: string;
+  package_hash?: string;
+}
+
+export interface PrepareResult {
+  items: PreparedItem[];
+  ready_count: number;
+  question: string | null;
+  message: string | null;
+}
+
+export interface ApplyResultItem {
+  job_key: string;
+  title?: string;
+  company?: string;
+  source_name?: string;
+  application_url?: string;
+  note?: string;
+  status: 'handed_off' | 'applied' | 'already_applied' | 'changed' | AccountState;
+  message: string;
+  account_step?: 'register' | 'sign_in';
+  apply_site?: string;
+}
+
+export interface ApplyResult {
+  results: ApplyResultItem[];
+  message: string;
+  next_question: string | null;
+  options: HunterOption[];
+}
+
+export interface Application {
+  job_key: string;
+  title: string;
+  company: string;
+  source_name: string;
+  application_url: string;
+  note: string;
+  status: 'handed_off' | 'applied';
+  status_label: string;
+  updated_at: string;
 }

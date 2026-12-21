@@ -1,288 +1,172 @@
+// One place for every call to the PathForge backend.
+// Pages never use fetch directly; they call these functions and handle ApiError.
+
 import {
-  ALL_ROLES,
-  DEFAULT_ANALYSIS_RESULT,
-  INITIAL_ROADMAP_STEPS,
-  ROLE_PRIORITIES_DA
-} from '../data/mockData';
-import { CareerAnalysisResult, RoadmapStep, RequirementLevel } from '../types';
+  Application,
+  ApplyResult,
+  ChatTurn,
+  CopilotReply,
+  EmployerAccount,
+  FindResult,
+  HunterInfo,
+  Journey,
+  PermissionId,
+  Plan,
+  PrepareResult,
+  Profile,
+  ResumeProfile,
+  SkillOutlook,
+} from '../types';
 
-export const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+// The backend runs on port 8000 of the same machine that served this page, so a phone on the
+// same Wi-Fi reaches it too. Set VITE_API_BASE_URL to point somewhere else (e.g. a hosted API).
+export const API_BASE_URL: string =
+  (import.meta as any).env?.VITE_API_BASE_URL || `${window.location.protocol}//${window.location.hostname}:8000`;
 
-export interface BackendHealthResponse {
-  status: 'healthy' | 'offline' | 'mock_mode';
-  message: string;
-  baseUrl: string;
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
-// Persistent user toggle for Mock Mode vs Live API
-let isMockModeForced = false;
-
-export const setForcedMockMode = (enabled: boolean) => {
-  isMockModeForced = enabled;
-};
-
-export const getForcedMockMode = (): boolean => isMockModeForced;
-
-/**
- * Health check endpoint
- */
-export async function checkBackendHealth(): Promise<BackendHealthResponse> {
-  if (isMockModeForced) {
-    return {
-      status: 'mock_mode',
-      message: 'Running in Standalone Mock Mode (User Toggle Active)',
-      baseUrl: API_BASE_URL,
-    };
-  }
-
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-
-    const res = await fetch(`${API_BASE_URL}/health`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        status: data.status === 'healthy' ? 'healthy' : 'healthy',
-        message: 'FastAPI Backend Connected (Live Mode)',
-        baseUrl: API_BASE_URL,
-      };
-    } else {
-      return {
-        status: 'offline',
-        message: `Backend returned status ${res.status}. Falling back to Mock Data.`,
-        baseUrl: API_BASE_URL,
-      };
-    }
+    res = await fetch(`${API_BASE_URL}${path}`, { ...init, signal: controller.signal });
   } catch {
-    return {
-      status: 'offline',
-      message: 'FastAPI server not responding at 127.0.0.1:8000. Operating in offline Mock Fallback mode.',
-      baseUrl: API_BASE_URL,
-    };
+    throw new ApiError("Can't reach PathForge right now. Check that the backend is running.", 0);
+  } finally {
+    clearTimeout(timer);
   }
+  if (!res.ok) {
+    let message = 'Something went wrong. Please try again.';
+    try {
+      const body = await res.json();
+      if (typeof body.detail === 'string') message = body.detail;
+    } catch {
+      /* keep the default message */
+    }
+    throw new ApiError(message, res.status);
+  }
+  return (await res.json()) as T;
 }
 
-/**
- * Fetch available target roles
- */
-export async function getRoles(): Promise<string[]> {
-  if (!isMockModeForced) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-
-      const res = await fetch(`${API_BASE_URL}/roles`, {
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.roles) && data.roles.length > 0) {
-          return data.roles;
-        }
-      }
-    } catch {
-      // Fallback to local 135 roles from dataset
-    }
-  }
-  return ALL_ROLES;
-}
-
-/**
- * Perform Career & Skill Gap Analysis
- */
-export async function analyzeSkills(
-  targetRole: string,
-  currentSkills: string[]
-): Promise<CareerAnalysisResult> {
-  const normalizedCurrent = currentSkills.map(s => s.trim().toLowerCase());
-
-  if (!isMockModeForced) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-      const res = await fetch(`${API_BASE_URL}/analyze`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          target_role: targetRole,
-          current_skills: normalizedCurrent,
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = await res.json();
-        // Calculate scores from backend response
-        const matchedCount = data.matched_skill_count || 0;
-        const total = (matchedCount + (data.missing_skill_count || 0)) || 1;
-        const matchPct = Math.round((matchedCount / total) * 100);
-
-        return {
-          target_role: data.target_role || targetRole,
-          current_skill_count: data.current_skill_count || currentSkills.length,
-          matched_skill_count: matchedCount,
-          missing_skill_count: data.missing_skill_count || 0,
-          match_percentage: matchPct,
-          matched_skills: normalizedCurrent.slice(0, matchedCount),
-          missing_skills: (data.missing_skills || []).map((ms: any) => ({
-            skill: ms.skill,
-            requirement_level: ms.requirement_level as RequirementLevel,
-            role_demand_pct: ms.role_demand_pct,
-            priority_score: ms.priority_score,
-            category: 'Required Competency',
-          })),
-          resilience_score: 68.4,
-          market_demand_score: 72.5,
-          transferability_score: 64.0,
-          ai_exposure_score: 36.5,
-        };
-      }
-    } catch {
-      // Live backend failed or timed out, gracefully use client-side computation
-    }
-  }
-
-  // Client-side mock computation fallback based on authentic role priorities
-  await new Promise(r => setTimeout(r, 600)); // Smooth UX transition
-
-  const missingFromDa = ROLE_PRIORITIES_DA.filter(
-    item => !normalizedCurrent.includes(item.skill.toLowerCase())
+function post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return request<T>(
+    path,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    timeoutMs,
   );
+}
 
-  const matchedFromDa = ROLE_PRIORITIES_DA.filter(
-    item => normalizedCurrent.includes(item.skill.toLowerCase())
-  ).map(item => item.skill);
+const allSkills = (p: Profile) => Array.from(new Set([...p.skills, ...p.learned]));
 
-  const totalEvaluated = missingFromDa.length + matchedFromDa.length || 1;
-  const matchPct = Math.min(100, Math.round((matchedFromDa.length / totalEvaluated) * 100) + 20);
-
+function hunterBase(p: Profile, permissions: PermissionId[]) {
   return {
-    target_role: targetRole,
-    current_skill_count: currentSkills.length,
-    matched_skill_count: Math.max(matchedFromDa.length, 3),
-    missing_skill_count: missingFromDa.length || 15,
-    match_percentage: matchPct,
-    matched_skills: matchedFromDa.length ? matchedFromDa : ['python', 'sql', 'git'],
-    missing_skills: missingFromDa.slice(0, 20).map(item => ({
-      skill: item.skill,
-      requirement_level: item.requirement_level,
-      role_demand_pct: item.skill_demand_pct,
-      priority_score: item.role_priority_score,
-      category: item.requirement_level === 'Core' ? 'Data Engineering' : 'Platform & Architecture',
-    })),
-    resilience_score: DEFAULT_ANALYSIS_RESULT.resilience_score,
-    market_demand_score: DEFAULT_ANALYSIS_RESULT.market_demand_score,
-    transferability_score: DEFAULT_ANALYSIS_RESULT.transferability_score,
-    ai_exposure_score: DEFAULT_ANALYSIS_RESULT.ai_exposure_score,
+    profile_id: p.profileId,
+    permissions,
+    target_role: p.targetRole,
+    current_skills: allSkills(p),
+    skill_evidence: p.evidence,
   };
 }
 
-/**
- * Generate Learning Roadmap
- */
-export async function generateRoadmap(
-  targetRole: string,
-  currentSkills: string[],
-  maxSkills: number = 15
-): Promise<RoadmapStep[]> {
-  const normalizedCurrent = currentSkills.map(s => s.trim().toLowerCase());
+export const api = {
+  health: () => request<{ status: string }>('/health', {}, 4000),
 
-  if (!isMockModeForced) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+  roles: () => request<{ roles: string[] }>('/roles').then((r) => r.roles),
 
-      const res = await fetch(`${API_BASE_URL}/roadmap`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          target_role: targetRole,
-          current_skills: normalizedCurrent,
-          max_skills: maxSkills,
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+  parseResume: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<ResumeProfile>('/resume/parse', { method: 'POST', body: form }, 60000);
+  },
 
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.roadmap)) {
-          return data.roadmap.map((item: any, idx: number) => ({
-            step: item.step || idx + 1,
-            skill: item.skill,
-            phase: item.phase,
-            requirement_level: item.requirement_level as RequirementLevel,
-            role_demand_pct: item.role_demand_pct,
-            priority_score: item.priority_score,
-            status: idx === 0 ? 'in_progress' : 'not_started',
-            reason: `Identified in ${item.role_demand_pct}% of job requirements for ${targetRole}.`,
-            estimated_effort: item.requirement_level === 'Core' ? '4-6 weeks' : '2-3 weeks',
-          }));
-        }
-      }
-    } catch {
-      // Fallback
-    }
-  }
+  plan: (p: Profile) =>
+    post<Plan>('/agents/roadmap', {
+      current_skills: allSkills(p),
+      skill_evidence: p.evidence,
+      target_role: p.targetRole,
+      max_skills: 12,
+      top_roles: 6,
+      use_llm: false,        // the screen already shows these facts; the Copilot does the talking
+      plain_language: true,
+    }),
 
-  // Standalone computation
-  await new Promise(r => setTimeout(r, 450));
-  return INITIAL_ROADMAP_STEPS.slice(0, maxSkills);
-}
+  outlook: (skills: string[]) =>
+    post<{ skills: SkillOutlook[] }>('/resilience', { skills }).then((r) => r.skills),
 
-/**
- * Career Copilot chat (POST /agents/chat).
- * The backend keeps no chat state, so the recent conversation is sent each turn.
- * Returns null when the live backend is unavailable (caller decides the fallback).
- */
-export interface ChatTurn {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
-export interface CopilotReply {
-  reply: string;
-  follow_ups: string[];
-  tool_calls: { name: string; args: Record<string, unknown>; status: string; duration_ms: number | null }[];
-  source: string;
-  note: string | null;
-}
-
-export async function sendChatMessage(
-  message: string,
-  history: ChatTurn[],
-  targetRole: string,
-  currentSkills: string[]
-): Promise<CopilotReply | null> {
-  if (isMockModeForced) return null;
-  try {
-    const controller = new AbortController();
-    // Tool calls + LLM can take several seconds; allow for provider retries.
-    const timeoutId = setTimeout(() => controller.abort(), 90000);
-    const res = await fetch(`${API_BASE_URL}/agents/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+  chat: (message: string, history: ChatTurn[], p: Profile, targetRole: string | null) =>
+    post<CopilotReply>(
+      '/agents/chat',
+      {
         message,
         history: history.slice(-12),
         target_role: targetRole,
-        current_skills: currentSkills,
+        current_skills: allSkills(p),
+        plain_language: true,
+      },
+      90000,
+    ),
+
+  progress: {
+    /** Saves skill names, evidence, learned skills, goal and stage. Never resume text. */
+    sync: (p: Profile, stage: string | null) =>
+      post<{ saved: boolean }>('/progress/profile', {
+        profile_id: p.profileId,
+        skills: p.skills,
+        evidence: p.evidence,
+        learned: p.learned,
+        target_role: p.targetRole,
+        stage,
       }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-    if (!res.ok) return null;
-    return (await res.json()) as CopilotReply;
-  } catch {
-    return null;
-  }
-}
+    journey: (profileId: string) => request<Journey>(`/progress/${encodeURIComponent(profileId)}`),
+    forget: (profileId: string) =>
+      request<{ removed: boolean }>(`/progress/${encodeURIComponent(profileId)}`, { method: 'DELETE' }),
+  },
+
+  hunter: {
+    info: () => request<HunterInfo>('/job-hunter/info'),
+    find: (p: Profile, permissions: PermissionId[]) =>
+      post<FindResult>('/job-hunter/find', hunterBase(p, permissions), 60000),
+    prepare: (p: Profile, permissions: PermissionId[], jobKeys: string[]) =>
+      post<PrepareResult>('/job-hunter/prepare', { ...hunterBase(p, permissions), job_keys: jobKeys }, 90000),
+    approve: (profileId: string, items: { job_key: string; package_hash: string }[]) =>
+      post<{ approval_id: string }>('/job-hunter/approve', { profile_id: profileId, items, confirmed: true }),
+    apply: (profileId: string, approvalId: string, permissions: PermissionId[]) =>
+      post<ApplyResult>('/job-hunter/apply', { profile_id: profileId, approval_id: approvalId, permissions }),
+    /** Employers this profile has an account with. Never passwords. */
+    accounts: (profileId: string) =>
+      request<{ accounts: EmployerAccount[] }>(
+        `/job-hunter/accounts?profile_id=${encodeURIComponent(profileId)}`,
+      ).then((r) => r.accounts),
+    /** `check` is only the outcome of the in-browser breach check, never the password. */
+    saveAccount: (profileId: string, jobKey: string, hasAccount: boolean, check: 'passed' | 'compromised' | null) =>
+      post<{ account: EmployerAccount }>('/job-hunter/accounts', {
+        profile_id: profileId, job_key: jobKey, has_account: hasAccount, check,
+      }).then((r) => r.account),
+    forgetAccount: (profileId: string, employer: string) =>
+      post<{ accounts: EmployerAccount[] }>('/job-hunter/accounts/forget', { profile_id: profileId, employer })
+        .then((r) => r.accounts),
+    applications: (profileId: string) =>
+      request<{ applications: Application[] }>(
+        `/job-hunter/applications?profile_id=${encodeURIComponent(profileId)}`,
+      ).then((r) => r.applications),
+    markSubmitted: (profileId: string, jobKey: string) =>
+      post<{ applications: Application[] }>('/job-hunter/applications/mark-submitted', {
+        profile_id: profileId, job_key: jobKey,
+      }).then((r) => r.applications),
+    cancel: (profileId: string, jobKey: string) =>
+      post<{ applications: Application[] }>('/job-hunter/applications/cancel', {
+        profile_id: profileId, job_key: jobKey,
+      }).then((r) => r.applications),
+    clear: (profileId: string) => post<{ removed: number }>('/job-hunter/applications/clear', { profile_id: profileId }),
+    /** Sends only the first 5 characters of the password's SHA-1 hash. */
+    pwnedRange: (prefix: string) =>
+      post<{ suffixes: string[] }>('/job-hunter/security/pwned-range', { prefix }, 15000).then((r) => r.suffixes),
+  },
+};
