@@ -15,9 +15,12 @@ class RoadmapAgentRequest(BaseModel):
     target_role: str | None = Field(default=None, description="Leave empty to use the best-matching role.")
     resume_text: str | None = Field(default=None, max_length=50_000,
                                     description="Optional plain-text resume; skills are extracted from it.")
+    skill_evidence: dict[str, str] = Field(default_factory=dict,
+                                           description="Optional {skill: evidence_strength} from /resume/parse.")
     max_skills: int = Field(default=15, ge=1, le=100)
     top_roles: int = Field(default=5, ge=1, le=20)
     use_llm: bool = True
+    plain_language: bool = Field(default=False, description="Number-free summary for at-a-glance screens.")
 
 
 class CoRequested(BaseModel):
@@ -29,6 +32,8 @@ class CoRequested(BaseModel):
 class RoadmapItem(BaseModel):
     step: int
     skill: str
+    importance_label: str
+    plain_reason: str
     category: str | None
     phase: str
     requirement_level: str
@@ -48,6 +53,9 @@ class RoadmapItem(BaseModel):
 
 
 class WhereYouStand(BaseModel):
+    core_status: str
+    stage_index: int
+    stage_count: int
     readiness_pct: float
     core_coverage_pct: float | None
     core_matched_count: int
@@ -116,6 +124,7 @@ class ChatRequest(BaseModel):
                                     description="Earlier turns, oldest first (the backend keeps no chat state).")
     target_role: str | None = Field(default=None, max_length=200)
     current_skills: list[str] = Field(default_factory=list, max_length=300)
+    plain_language: bool = False
 
 
 class ToolCallInfo(BaseModel):

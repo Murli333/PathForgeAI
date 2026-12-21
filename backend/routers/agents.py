@@ -42,6 +42,7 @@ def chat_endpoint(request: ChatRequest, agent: CareerChatAgent = Depends(get_cha
         message=request.message,
         history=[t.model_dump() for t in request.history],
         context=ChatContext(target_role=request.target_role, current_skills=request.current_skills),
+        plain_language=request.plain_language,
     )
 
 
@@ -49,13 +50,20 @@ def chat_endpoint(request: ChatRequest, agent: CareerChatAgent = Depends(get_cha
 def roadmap_agent_endpoint(request: RoadmapAgentRequest, agent: RoadmapAgent = Depends(get_roadmap_agent)):
     """Roadmap from a skill list and/or pasted resume text."""
     profile = build_resume_profile(request.resume_text) if request.resume_text else None
+    # Evidence from an earlier /resume/parse call lets matching weigh shown vs. listed skills
+    # without the resume itself being sent again.
+    evidence_profile = profile or (
+        {"skills": [{"skill": s, "evidence_strength": e} for s, e in request.skill_evidence.items()]}
+        if request.skill_evidence else None
+    )
     result = agent.run(
         current_skills=request.current_skills,
         target_role=request.target_role,
-        resume_profile=profile,
+        resume_profile=evidence_profile,
         max_skills=request.max_skills,
         top_roles=request.top_roles,
         use_llm=request.use_llm,
+        plain_language=request.plain_language,
     )
     result["resume_profile"] = public_profile(profile) if profile else None
     return result

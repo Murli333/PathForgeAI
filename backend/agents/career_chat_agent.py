@@ -55,6 +55,11 @@ How to work:
 - Finish with one final line exactly in this form, three short questions the user might ask next, specific to this conversation:
 FOLLOW_UPS: question one | question two | question three"""
 
+PLAIN_RULE = """
+- The user prefers plain words. Do NOT use digits, percentages or scores unless they explicitly ask for exact figures.
+  Say most / many / some / a few jobs (requirement levels Core / Common / Supporting / Rare), and use the fit_label,
+  outlook_label and ai_label words from tool results."""
+
 REWRITE_SYSTEM = """You rewrite a career coach's draft answer so it only uses numbers present in the TOOL RESULTS or USER CONTEXT.
 Remove or replace any other number. Keep the tone, meaning and length. Plain text, no markdown.
 End with the same final FOLLOW_UPS line as the draft."""
@@ -101,7 +106,8 @@ class CareerChatAgent:
         self.llm = llm
 
     # -------------------------------------------------------------- public
-    def chat(self, message: str, history: list[dict], context: ChatContext) -> dict:
+    def chat(self, message: str, history: list[dict], context: ChatContext, plain_language: bool = False) -> dict:
+        self._plain = plain_language
         start = time.perf_counter()
         messages = [m for m in history[-12:] if m.get("content")] + [{"role": "user", "content": message}]
         tool_log: list[dict] = []
@@ -121,7 +127,7 @@ class CareerChatAgent:
         system = SYSTEM_TEMPLATE.format(
             target_role=context.target_role or "not set",
             skills=", ".join(context.skills()) or "none yet",
-        )
+        ) + (PLAIN_RULE if plain_language else "")
         try:
             run = self.llm.run_tools(system, messages, TOOL_SPECS, executor,
                                      max_steps=MAX_TOOL_STEPS, temperature=CHAT_TEMPERATURE)
@@ -198,6 +204,7 @@ class CareerChatAgent:
         """Question-aware answer built only from tool results (no LLM)."""
         lower = message.casefold()
         log = list(tool_log or [])
+        plain = getattr(self, "_plain", False)
 
         def call(name, **args):
             log.append({"name": name, "args": args})
@@ -217,6 +224,8 @@ class CareerChatAgent:
                 lines = [f"- {n}: readiness {data[n]['your_readiness_pct']}%, core covered {data[n]['core_skills_covered']}, "
                          f"top gaps {', '.join(data[n]['top_missing'][:3])}" for n in names]
                 easier = max(names, key=lambda n: data[n]["your_readiness_pct"])
+                if plain:
+                    lines = [f"- {n}: still to learn {', '.join(data[n]['top_missing'][:3])}" for n in names]
                 reply = (f"Based on skill coverage, {easier} is the closer fit right now:\n" + "\n".join(lines)
                          + f"\nShared key skills: {', '.join(data['shared_core_and_common_skills'][:6]) or 'few'}.")
         elif skills:
@@ -230,6 +239,8 @@ class CareerChatAgent:
                         f"{s['roles_requiring_it']} roles; AI exposure: {s['ai_exposure']}.")
                 if s.get("resilience_score") is not None:
                     part += f" Resilience score {s['resilience_score']}."
+                if plain:
+                    part = f"{s['skill']}: {s.get('outlook_label') or 'not rated yet'}. " + (s.get("ai_label") or "AI effect not rated yet") + "."
                 lines.append(part + (" You already have it." if s["user_has_it"] else ""))
             reply = "\n".join(lines)
         elif any(w in lower for w in ("start", "first", "learn", "roadmap", "next", "plan")):
@@ -240,18 +251,26 @@ class CareerChatAgent:
                 reply = (f"For {data['role']} you are at the {data['stage']} stage ({data['readiness_pct']}% readiness). "
                          f"Start with {data['start_here']['skill']}: {data['start_here']['why']}\n"
                          f"After that: {', '.join(s['skill'] for s in data['steps'][1:5])}.")
+                if plain:
+                    reply = (f"For {data['role']} you are at the {data['stage']} stage. "
+                             f"Start with {data['start_here']['skill']}. {data['start_here']['why_plain']}\n"
+                             f"After that: {', '.join(s['skill'] for s in data['steps'][1:5])}.")
             else:
                 reply = f"You already cover every skill seen in {data['role']} postings."
         elif any(w in lower for w in ("fit", "match", "suit", "which role", "roles for me", "switch")):
             data = call("find_matching_roles")
             reply = data.get("error") or "Roles that best fit your skills:\n" + "\n".join(
-                f"- {r['role']}: match {r['match_score']}, core covered {r['core_covered']}" for r in data["roles"])
+                (f"- {r['role']}: {r['fit_label']}" if plain else
+                 f"- {r['role']}: match {r['match_score']}, core covered {r['core_covered']}") for r in data["roles"])
         else:
             data = call("get_skill_gap")
             reply = data.get("error") or (
                 f"For {data['role']} you cover {data['readiness_pct']}% of the weighted requirements "
                 f"({data['core_skills_covered']} core skills). Biggest gaps: "
                 + ", ".join(m["skill"] for m in data["top_missing"][:5]) + ".")
+            if plain and "error" not in data:
+                reply = (f"For {data['role']}, the biggest gaps are: "
+                         + ", ".join(m["skill"] for m in data["top_missing"][:5]) + ".")
         return {
             "reply": reply,
             "follow_ups": self._default_follow_ups(context),

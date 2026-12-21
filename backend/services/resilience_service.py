@@ -65,6 +65,15 @@ def _num(value, digits: int = 2, scale: float = 1.0):
     return round(float(value) * scale, digits)
 
 
+def _band(value, bands: list[tuple[float, str]]) -> str | None:
+    if value is None or pd.isna(value):
+        return None
+    for threshold, label in bands:
+        if float(value) >= threshold:
+            return label
+    return bands[-1][1]
+
+
 def skill_resilience(skill: str) -> dict:
     table = skill_resilience_table()
     if skill not in table.index:
@@ -79,6 +88,8 @@ def skill_resilience(skill: str) -> dict:
             "ai_exposure_score": None,
             "exposure_status": "not_in_dataset",
             "resilience_score": None,
+            "outlook_label": None,
+            "ai_label": None,
         }
     row = table.loc[skill]
     return {
@@ -92,6 +103,9 @@ def skill_resilience(skill: str) -> dict:
         "ai_exposure_score": _num(row["task_based_score"], digits=3),
         "exposure_status": row["exposure_status"],
         "resilience_score": _num(row["resilience_score"]),
+        # plain-language versions for the UI (None = not rated yet)
+        "outlook_label": _band(row["resilience_score"], config.OUTLOOK_BANDS),
+        "ai_label": _band(row["task_based_score"], config.AI_EXPOSURE_BANDS),
     }
 
 

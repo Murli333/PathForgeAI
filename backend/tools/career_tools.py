@@ -93,7 +93,8 @@ def get_learning_roadmap(context: ChatContext, role: str | None = None, max_step
         "stage": plan["where_you_stand"]["stage"],
         "readiness_pct": plan["where_you_stand"]["readiness_pct"],
         "start_here": None if not plan["start_here"] else {
-            "skill": plan["start_here"]["skill"], "why": plan["start_here"]["reason"]},
+            "skill": plan["start_here"]["skill"], "why": plan["start_here"]["reason"],
+            "why_plain": plan["start_here"]["plain_reason"]},
         "quick_wins": [q["skill"] for q in plan["quick_wins"]],
         "steps": [
             {"step": p["step"], "skill": p["skill"], "phase": p["phase"],
@@ -170,6 +171,8 @@ def get_skill_insights(context: ChatContext, skills: list[str]) -> dict:
             "ai_exposure": r["ai_exposure_classification"] or r["exposure_status"],
             "ai_exposure_score_0_to_1": r["ai_exposure_score"],
             "resilience_score": r["resilience_score"],
+            "outlook_label": r["outlook_label"],
+            "ai_label": r["ai_label"],
         }
         if skill in exposure.index:
             row = exposure.loc[skill]
@@ -189,7 +192,7 @@ def find_matching_roles(context: ChatContext, top_k: int = 5) -> dict:
     return {
         "based_on": "skill coverage of roles with 10+ unique postings",
         "roles": [
-            {"role": r["role"], "match_score": r["match_score"], "core_covered": f"{r['core_matched_count']} of {r['core_skill_count']}",
+            {"role": r["role"], "fit_label": r["fit_label"], "match_score": r["match_score"], "core_covered": f"{r['core_matched_count']} of {r['core_skill_count']}",
              "missing_core": r["missing_core_skills"][:4]}
             for r in result["roles"]
         ],

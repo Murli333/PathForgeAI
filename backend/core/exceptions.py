@@ -31,6 +31,18 @@ class FileTooLargeError(PathForgeError):
     status_code = 413
 
 
+class PermissionDeniedError(PathForgeError):
+    """The user has not granted the permission a tool needs."""
+
+    status_code = 403
+
+
+class ConflictError(PathForgeError):
+    """The request conflicts with existing state (e.g. a duplicate application)."""
+
+    status_code = 409
+
+
 class DatasetError(PathForgeError):
     """A required data artefact is missing or has the wrong schema."""
 

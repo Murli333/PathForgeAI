@@ -554,3 +554,16 @@ _LEGACY_PATTERNS: dict[str, re.Pattern] = {
     for skills in SKILL_TAXONOMY.values()
     for skill in skills
 }
+
+
+# How skills are written in sentences shown to users.
+_DISPLAY = {"sql": "SQL", "etl": "ETL", "html": "HTML", "css": "CSS", "php": "PHP", "c": "C", "r": "R",
+            "mlops": "MLOps", "ci/cd": "CI/CD", "iot": "IoT", "nltk": "NLTK", "dbt": "dbt", "sap": "SAP",
+            "javascript": "JavaScript", "typescript": "TypeScript", "postgresql": "PostgreSQL", "mysql": "MySQL",
+            "mongodb": "MongoDB", "pytorch": "PyTorch", "tensorflow": "TensorFlow", "fastapi": "FastAPI",
+            "numpy": "NumPy", "github": "GitHub", "graphql": "GraphQL", "power bi": "Power BI", "xgboost": "XGBoost",
+            "rest api": "REST APIs", "c++": "C++", "c#": "C#", "amazon web services": "AWS", "microsoft azure": "Azure", "google cloud platform": "Google Cloud", "microsoft sql server": "SQL Server", "natural language processing": "NLP", "node.js": "Node.js", "asp.net": "ASP.NET", "opencv": "OpenCV"}
+
+
+def display_skill(skill: str) -> str:
+    return _DISPLAY.get(skill) or (skill[:1].upper() + skill[1:])

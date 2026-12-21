@@ -101,10 +101,10 @@ EVIDENCE_WEIGHTS: dict[str, float] = {
 # Heuristic cut-offs on readiness_pct (demand-weighted coverage of the target role).
 READINESS_STAGES: list[tuple[float, str, str]] = [
     # (lower bound inclusive, stage, guidance)
-    (75.0, "Job-ready - polish", "You cover most of what this role asks for. Close the remaining gaps and build portfolio evidence."),
-    (50.0, "Advancing", "You have a solid base. Focus on the remaining core and common requirements."),
-    (25.0, "Developing", "You have some relevant skills. Start with the core requirements before anything else."),
-    (0.0, "Foundation", "Most core requirements are still missing. Start with the first core skill below and build one step at a time."),
+    (75.0, "Job-ready", "You have most of what this role asks for. Close the last gaps and show your work in projects."),
+    (50.0, "Advancing", "You have a solid base. Focus on the remaining must-have and often-asked skills."),
+    (25.0, "Developing", "You have some relevant skills. Learn the must-have skills before anything else."),
+    (0.0, "Foundation", "Most must-have skills are still ahead of you. Start with the first one below, one step at a time."),
 ]
 
 # ---------------------------------------------------------------------------
@@ -146,11 +146,62 @@ FRONTEND_ORIGINS = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# Plain-language labels (the UI shows these words instead of numbers)
+# ---------------------------------------------------------------------------
+IMPORTANCE_LABELS: dict[str, str] = {
+    "Core": "Must-have",
+    "Common": "Often asked",
+    "Supporting": "Sometimes asked",
+    "Rare": "Rarely asked",
+}
+# How many postings ask for something, in words (same cut-offs as requirement levels).
+FREQUENCY_WORDS: dict[str, str] = {"Core": "Most", "Common": "Many", "Supporting": "Some", "Rare": "A few"}
+
+# Role fit: (min core coverage %, min match score, label). First rule that holds wins. Heuristic.
+ROLE_FIT_RULES: list[tuple[float, float, str]] = [
+    (75.0, 40.0, "Strong fit"),
+    (50.0, 30.0, "Good fit"),
+    (0.0, 20.0, "Possible fit"),
+]
+ROLE_FIT_DEFAULT = "Stretch"
+
+# Skill outlook from the resilience score, and AI wording from task exposure E. Heuristic bands.
+OUTLOOK_BANDS: list[tuple[float, str]] = [(55.0, "Widely valued"), (30.0, "Solid"), (0.0, "Specialised")]
+AI_EXPOSURE_BANDS: list[tuple[float, str]] = [
+    (0.66, "AI can do much of this"),
+    (0.46, "AI assists here"),
+    (0.0, "Mostly human work"),
+]
+
+# ---------------------------------------------------------------------------
+# Job Hunter agent
+# ---------------------------------------------------------------------------
+APP_DB_PATH = _path_from_env("APP_DB_PATH", DATA_DIR / "app_state" / "pathforge.db")  # git-ignored
+JOB_SEARCH_CACHE_SECONDS = int(os.getenv("JOB_SEARCH_CACHE_SECONDS", "3600"))  # be polite to free APIs
+JOB_SEARCH_TIMEOUT_SECONDS = float(os.getenv("JOB_SEARCH_TIMEOUT_SECONDS", "15"))
+JOB_SEARCH_MAX_RESULTS = 30
+JOB_MATCH_WEIGHTS: dict[str, float] = {
+    "skill_coverage": 0.70,   # share of the posting's technical skills the user has
+    "title_alignment": 0.30,  # overlap between the posting title and the target role
+}
+# A posting that names only one or two skills says little about fit, so coverage is
+# counted as if it named at least this many (1 of 1 becomes 1 of 3).
+JOB_MIN_SKILLS_FOR_FULL_COVERAGE = 3
+JOB_FIT_BANDS: list[tuple[float, str]] = [
+    (0.65, "Strong fit"), (0.45, "Good fit"), (0.25, "Possible fit"), (0.0, "Stretch"),
+]
+MAX_APPLICATIONS_PER_BATCH = 5
+APPROVAL_TTL_SECONDS = 900  # a confirmation is valid for 15 minutes
+ACCOUNT_CHECK_FRESH_DAYS = 30  # a passed breach check on an employer account is trusted this long
+
+
 def validate_weights() -> None:
     """Fail fast at import time if a weight table no longer sums to 1."""
     for name, weights in {
         "RESILIENCE_WEIGHTS": RESILIENCE_WEIGHTS,
         "ROLE_MATCH_WEIGHTS": ROLE_MATCH_WEIGHTS,
+        "JOB_MATCH_WEIGHTS": JOB_MATCH_WEIGHTS,
     }.items():
         total = sum(weights.values())
         if abs(total - 1.0) > 1e-9:

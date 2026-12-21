@@ -30,7 +30,7 @@ from core.exceptions import InvalidInputError, PathForgeError, ServiceUnavailabl
 from integrations.llm.client import LLMClient
 from services import analysis_services, resilience_service, role_matching_service
 from services.roadmap_services import ROADMAP_NOTE, phase_for_level
-from services.skill_extraction import SKILL_TO_CATEGORY, normalise_skill_list
+from services.skill_extraction import SKILL_TO_CATEGORY, display_skill, normalise_skill_list
 
 logger = logging.getLogger("pathforge.agents.roadmap")
 
@@ -46,6 +46,12 @@ Rules:
 - Readiness and match scores are coverage measures, not chances of being hired.
 - Be encouraging, specific and brief: 150-250 words, plain text, British English.
 Use these headings on their own lines: Where you stand / Start here / Next steps / Keep in mind"""
+
+
+PLAIN_SYSTEM_INSTRUCTION = """You are the PathForge guide. In 3 short sentences (under 60 words), tell a job seeker
+where they stand and what to do first, using ONLY the JSON facts. Warm and direct, second person, British English.
+Use no digits, percentages or scores at all. Do not invent skills, courses, durations, salaries or job openings.
+Plain text, no headings, no lists."""
 
 
 class RoadmapAgent:
@@ -93,11 +99,12 @@ class RoadmapAgent:
     # ------------------------------------------------------------- planning
     @staticmethod
     def readiness_stage(readiness_pct: float) -> dict:
-        for lower, stage, guidance in config.READINESS_STAGES:
-            if readiness_pct >= lower:
-                return {"stage": stage, "guidance": guidance, "threshold_pct": lower}
-        lower, stage, guidance = config.READINESS_STAGES[-1]
-        return {"stage": stage, "guidance": guidance, "threshold_pct": lower}
+        total = len(config.READINESS_STAGES)
+        for position, (lower, stage, guidance) in enumerate(config.READINESS_STAGES):
+            if readiness_pct >= lower or position == total - 1:
+                # stage_index: 1 = Foundation ... 4 = Job-ready (for a simple progress display)
+                return {"stage": stage, "guidance": guidance, "threshold_pct": lower,
+                        "stage_index": total - position, "stage_count": total}
 
     def _plan_item(self, step: int, gap: dict, role_name: str, role_jobs: int, user_skills: list[str]) -> dict:
         skill = gap["skill"]
@@ -116,9 +123,16 @@ class RoadmapAgent:
         if res["ai_exposure_classification"]:
             reason += f" Typical tasks are classed as {res['ai_exposure_classification']}."
 
+        level = gap["requirement_level"]
+        plain_reason = f"{config.FREQUENCY_WORDS.get(level, 'A few')} {role_name} jobs ask for it."
+        if connected:
+            plain_reason += f" It often goes hand in hand with {display_skill(connected[0]['skill'])}, which you already know."
+
         return {
             "step": step,
             "skill": skill,
+            "importance_label": config.IMPORTANCE_LABELS.get(level, "Rarely asked"),
+            "plain_reason": plain_reason,
             "category": res["category"],
             "phase": phase_for_level(gap["requirement_level"]),
             "requirement_level": gap["requirement_level"],
@@ -177,11 +191,31 @@ class RoadmapAgent:
                   "Scores come from an April 2024 job-posting snapshot."]
         return "\n".join(lines)
 
-    def _narrate(self, facts: dict, use_llm: bool, trace: list) -> tuple[str, str, str | None]:
+    @staticmethod
+    def _plain_narrative(facts: dict) -> str:
+        """Number-free summary for the at-a-glance UI."""
+        stand, start = facts["where_you_stand"], facts["start_here"]
+        core = {"all": "You already have every must-have skill.",
+                "some": "You have some of the must-have skills.",
+                "none": "The must-have skills are still ahead of you.",
+                "none_required": ""}[stand["core_status"]]
+        parts = [f"For {facts['target_role']}, you are at the {stand['stage']} stage. {core}".strip()]
+        if start:
+            parts.append(f"Start with {display_skill(start['skill'])}. {start['plain_reason']}")
+        else:
+            parts.append("You already cover the skills this role asks for. Build proof with projects.")
+        if facts["next_steps"]:
+            parts.append("After that: " + ", ".join(display_skill(s["skill"]) for s in facts["next_steps"][:4]) + ".")
+        return "\n\n".join(parts)
+
+    def _narrate(self, facts: dict, use_llm: bool, trace: list, plain: bool = False) -> tuple[str, str, str | None]:
+        template = self._plain_narrative if plain else self._template_narrative
         if not use_llm:
-            return self._template_narrative(facts), "template", "LLM disabled for this request."
+            return template(facts), "template", "LLM disabled for this request."
         if self.llm is None:
-            return self._template_narrative(facts), "template", "No LLM configured (set GEMINI_API_KEY)."
+            return template(facts), "template", "No LLM configured (set GEMINI_API_KEY)."
+        if plain:
+            return self._narrate_plain(facts, trace)
         prompt = "FACTS (JSON):\n" + json.dumps(facts, ensure_ascii=False, indent=1)
         start = time.perf_counter()
         try:
@@ -197,6 +231,32 @@ class RoadmapAgent:
                     "LLM explanation discarded: it contained numbers not present in the analysis.")
         return text, getattr(self.llm, "name", "llm"), None
 
+    def _narrate_plain(self, facts: dict, trace: list) -> tuple[str, str, str | None]:
+        """LLM summary without any numbers: the facts it sees contain words only."""
+        wordy = {
+            "target_role": facts["target_role"],
+            "stage": facts["where_you_stand"]["stage"],
+            "must_have_skills": facts["where_you_stand"]["core_status"],
+            "strengths": facts["strengths"],
+            "start_here": facts["start_here"] and {k: facts["start_here"][k] for k in ("skill", "plain_reason")},
+            "next_steps": [s["skill"] for s in facts["next_steps"][:4]],
+            "best_fitting_roles": [r["role"] for r in facts["top_matching_roles"][:3]],
+        }
+        start = time.perf_counter()
+        try:
+            text = self.llm.generate(PLAIN_SYSTEM_INSTRUCTION, "FACTS (JSON):\n" + json.dumps(wordy, ensure_ascii=False))
+        except ServiceUnavailableError as exc:
+            trace.append({"step": "llm_narrative", "status": "failed", "detail": exc.message,
+                          "duration_ms": round((time.perf_counter() - start) * 1000, 1)})
+            return self._plain_narrative(facts), "template", f"LLM unavailable: {exc.message}"
+        trace.append({"step": "llm_narrative", "status": "ok",
+                      "duration_ms": round((time.perf_counter() - start) * 1000, 1)})
+        text = text.replace("**", "").strip()
+        if re.search(r"\d", text):
+            return (self._plain_narrative(facts), "template",
+                    "LLM explanation discarded: it contained numbers.")
+        return text, getattr(self.llm, "name", "llm"), None
+
     # ------------------------------------------------------------------ run
     def run(
         self,
@@ -206,6 +266,7 @@ class RoadmapAgent:
         max_skills: int = 15,
         top_roles: int = 5,
         use_llm: bool = True,
+        plain_language: bool = False,
     ) -> dict:
         trace: list[dict] = []
 
@@ -256,8 +317,8 @@ class RoadmapAgent:
         # 6. Where to start.
         stage = self.readiness_stage(gap["readiness_pct"])
         if gap["core_skill_count"] and gap["core_matched_count"] == gap["core_skill_count"]:
-            stage["guidance"] = ("You already cover every core requirement. Work through the important "
-                                 "(common) requirements next and show your core skills in projects.")
+            stage["guidance"] = ("You already have every must-have skill. Work through the often-asked skills "
+                                 "next, and show your must-haves in projects.")
         start_here = plan[0] if plan else None
         first_phase = start_here["phase"] if start_here else None
         quick_wins = [
@@ -277,7 +338,10 @@ class RoadmapAgent:
         # 7. Resilience of what the user already has.
         current_resilience = self._timed(trace, "profile_resilience", resilience_service.profile_resilience, skills)
 
+        core_total, core_have = gap["core_skill_count"], gap["core_matched_count"]
         where_you_stand = {
+            "core_status": ("none_required" if not core_total else "all" if core_have == core_total
+                            else "some" if core_have else "none"),
             "readiness_pct": gap["readiness_pct"],
             "core_coverage_pct": gap["core_coverage_pct"],
             "core_matched_count": gap["core_matched_count"],
@@ -295,14 +359,15 @@ class RoadmapAgent:
             "strengths": [s["skill"] for s in strengths[:8]],
             "strengths_needing_evidence": evidence_gaps[:6],
             "start_here": None if not start_here else {
-                k: start_here[k] for k in ("skill", "phase", "requirement_level", "role_demand_pct", "reason")
+                k: start_here[k] for k in ("skill", "phase", "requirement_level", "role_demand_pct", "reason",
+                                           "plain_reason")
             },
             "quick_wins": quick_wins,
             "next_steps": [{"skill": p["skill"], "phase": p["phase"], "role_demand_pct": p["role_demand_pct"]}
                            for p in plan[1:6]],
             "top_matching_roles": [{"role": r["role"], "match_score": r["match_score"]} for r in matches["roles"]],
         }
-        narrative, narrative_source, narrative_note = self._narrate(facts, use_llm, trace)
+        narrative, narrative_source, narrative_note = self._narrate(facts, use_llm, trace, plain=plain_language)
 
         return {
             "target_role": role_name,

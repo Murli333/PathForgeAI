@@ -36,6 +36,7 @@ class RoleMatchRequest(BaseModel):
 class RoleMatch(BaseModel):
     rank: int
     role: str
+    fit_label: str
     match_score: float
     skill_coverage_pct: float
     evidence_weighted_coverage_pct: float

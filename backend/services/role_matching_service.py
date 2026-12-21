@@ -91,6 +91,15 @@ def score_semantic(resume_text: str) -> dict[str, float]:
     return {role: float(max(0.0, min(1.0, s))) for role, s in zip(roles, sims)}
 
 
+def role_fit_label(match_score: float, core_coverage_pct: float | None) -> str:
+    """Words instead of a score. Roles without Core skills are judged on the score alone."""
+    core = 100.0 if core_coverage_pct is None else core_coverage_pct
+    for min_core, min_score, label in config.ROLE_FIT_RULES:
+        if core >= min_core and match_score >= min_score:
+            return label
+    return config.ROLE_FIT_DEFAULT
+
+
 def _explain(item: dict) -> list[str]:
     reasons = []
     if item["matched_skills"]:
@@ -166,6 +175,7 @@ def match_roles(
         item["core_coverage_pct"] = (
             round(item["core_matched_count"] / item["core_skill_count"] * 100, 2) if item["core_skill_count"] else None
         )
+        item["fit_label"] = role_fit_label(item["match_score"], item["core_coverage_pct"])
         item["low_sample"] = item["role_job_count"] < config.LOW_SAMPLE_ROLE_JOBS
         item["match_reasons"] = _explain(item)
 

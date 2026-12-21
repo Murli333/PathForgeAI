@@ -17,6 +17,8 @@ from core import config, data_store
 from core.exceptions import PathForgeError
 from routers.agents import router as agents_router
 from routers.analysis import router as analysis_router
+from routers.job_hunter import router as job_hunter_router
+from routers.progress import router as progress_router
 from routers.resume import router as resume_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -36,7 +38,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="PathForge API",
     description="Career intelligence, skill-gap analysis, role matching, learning roadmaps and career resilience.",
-    version="0.2.0",
+    version="0.4.0",
 )
 
 # The Vite dev server (localhost:5173) is a different origin from the API,
@@ -44,7 +46,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.FRONTEND_ORIGINS,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -58,6 +60,8 @@ def pathforge_error_handler(_: Request, exc: PathForgeError):
 app.include_router(analysis_router)
 app.include_router(resume_router)
 app.include_router(agents_router)
+app.include_router(job_hunter_router)
+app.include_router(progress_router)
 
 
 @app.get("/")

@@ -155,12 +155,13 @@ def _feedback(sections: dict[str, list[str]], skills: list[dict], word_count: in
     quantified = sum(1 for line in bullets if QUANTIFIED_RE.search(line))
     if bullets and quantified < 2:
         add("medium", "quantified_impact",
-            f"Only {quantified} experience/project line(s) state a measurable result. Where you have real numbers (latency, accuracy, users, time saved), add them.")
+            "Few of your experience or project lines state a measurable result. Where you have real figures "
+            "(speed, accuracy, users, time saved), add them.")
 
     if word_count > 1200:
-        add("low", "length", f"The resume has about {word_count} words; most early-career tech resumes fit in one page (roughly 400-700 words).")
+        add("low", "length", "Your resume is long. Most early-career tech resumes fit on one page.")
     elif 60 <= word_count < 200:
-        add("low", "length", f"The resume has about {word_count} words, which may be too little to show your work.")
+        add("low", "length", "Your resume is quite short, which may be too little to show your work.")
 
     if not contact["email"]:
         add("medium", "contact", "No email address was detected.")

@@ -57,6 +57,18 @@ skill extractor (C vs C++, aliases such as AWS) and exact re-posts counted once
 | POST | `/resume/parse` | PDF/DOCX upload -> skills with evidence + feedback |
 | POST | `/agents/roadmap` | Roadmap Agent from skills and/or pasted resume text |
 | POST | `/agents/roadmap/upload` | Roadmap Agent from an uploaded resume |
+| POST | `/agents/chat` | Career Copilot (tool-calling, grounded; `plain_language` for number-free answers) |
+| GET | `/job-hunter/info` | Job Hunter: permissions, steps, novelty, sources, limits |
+| POST | `/job-hunter/find` | Search job boards (needs `web_search`) or return search links |
+| POST | `/job-hunter/prepare` | Draft notes for picked jobs (needs `apply` + a clear account step per employer); flags duplicates |
+| GET/POST | `/job-hunter/accounts…` | Employer accounts: list, save an answer (+ breach-check outcome), forget. Never a password |
+| POST | `/job-hunter/approve` | Explicit yes, bound to exact content; single use, expires in 15 minutes |
+| POST | `/job-hunter/apply` | Hand off to the official page and record it (never claims submission) |
+| GET/POST | `/job-hunter/applications…` | Ledger: list, mark submitted, cancel, clear |
+| POST | `/job-hunter/security/pwned-range` | Breach check proxy (k-anonymity: 5-character hash prefix only) |
+| POST | `/progress/profile` | Save a browser profile (skill names, evidence, learned skills, goal, stage); records what changed |
+| GET | `/progress/{profile_id}` | Journey: skills learned, days in a row, this week, stage history, timeline |
+| DELETE | `/progress/{profile_id}` | "Start over and clear my data": profile, history and applications |
 
 ## Scoring (all weights in `core/config.py`)
 
@@ -69,3 +81,46 @@ skill extractor (C vs C++, aliases such as AWS) and exact re-posts counted once
 - **Start here**: first step of the roadmap (highest priority in the earliest phase); `quick_wins` are other first-phase skills that 40%+ of postings request together with a skill you already have.
 
 None of these are hiring probabilities. Market data is an April 2024 posting snapshot.
+
+## Progress tracker
+
+`repositories/progress_store.py` keeps each browser profile in the same SQLite file as the Job Hunter
+(`data/app_state/pathforge.db`, git-ignored). The frontend sends the whole profile after each change;
+the store compares it with the saved one and records plain events ("Learned Docker", "Set your goal").
+Only skill names, evidence labels, the goal and the plan stage are stored: never resume text, files,
+names, contact details or passwords.
+
+## Using it on a phone
+
+The frontend is responsive and installable (manifest, icons, offline shell in `public/sw.js`, active
+in production builds). On the same Wi-Fi, with your computer's local address in place of `<pc-ip>`:
+
+```powershell
+$env:FRONTEND_ORIGIN = "http://localhost:5173,http://<pc-ip>:5173"
+uvicorn main:app --host 0.0.0.0 --port 8000   # backend, from this folder, same terminal
+npm run dev:phone                             # frontend, from ../frontend
+```
+
+Open `http://<pc-ip>:5173` on the phone. The app calls the backend on the same host, port 8000.
+Both commands make the servers reachable from your local network, so stop them when you are done.
+
+## Job Hunter
+
+A separate agent (`agents/job_hunter_agent.py`) that runs every tool through
+`agents/harness.py`, a permission-checked tool runner with a call budget and a
+trace. Permissions (`web_search`, `apply`) travel with every request, and the
+employer-account step is enforced in the backend, not just the UI.
+
+- Sources: Jobicy and Arbeitnow public APIs (credited, linked, cached for an hour). Only role names are sent.
+- Matching: `services/job_matching_service.py`, 0.70 x technical-skill coverage + 0.30 x title alignment; shown as a fit label.
+- Applying: no job board offers a submission API, so the agent prepares a note (template, user's own skills only),
+  opens the official page, and records "waiting for you to submit". Only the user can mark it applied.
+- Ledger: SQLite at `data/app_state/pathforge.db` (git-ignored). A role can't be applied to twice.
+- Employer accounts (table `employer_accounts`): per profile and employer, whether the user has an
+  account and when its password last passed the breach check. No password, username or email is stored.
+  - No account -> `register` (case 1): the user creates it on the employer's page and chooses the password there.
+  - Account -> the password for that employer is checked in the browser (k-anonymity); `sign_in` (case 2)
+    while the check is under `ACCOUNT_CHECK_FRESH_DAYS` (30) old. A breached password holds the role back,
+    and the state is checked again at hand-off.
+  - After handing off, the agent asks "Start preparing for this role?" and the UI opens My plan (case 3).
+
