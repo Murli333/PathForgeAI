@@ -1,29 +1,68 @@
+"""
+PathForge API entry point.
 
-from pathlib import Path
+Run from the backend folder:
+    uvicorn main:app --reload
+"""
 
-import pandas as pd
-from fastapi import FastAPI, HTTPException
+import logging
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from core import config, data_store
+from core.exceptions import PathForgeError
+from routers.agents import router as agents_router
 from routers.analysis import router as analysis_router
+from routers.resume import router as resume_router
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if config.WARMUP_MODELS:
+        from services.embedding_service import semantic_available
+
+        threading.Thread(target=semantic_available, name="warmup", daemon=True).start()
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title="PathForge API",
-    description="Career intelligence, skill-gap analysis, and career resilience.",
-    version="0.1.0",
+    description="Career intelligence, skill-gap analysis, role matching, learning roadmaps and career resilience.",
+    version="0.2.0",
 )
+
+# The Vite dev server (localhost:5173) is a different origin from the API,
+# so the browser needs CORS headers before it will accept API responses.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.FRONTEND_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(PathForgeError)
+def pathforge_error_handler(_: Request, exc: PathForgeError):
+    # Same {"detail": ...} shape FastAPI uses for HTTPException.
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
 app.include_router(analysis_router)
-# Resolve the data directory relative to this file:
-# PathForge/backend/main.py -> PathForge/data/
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-ROLE_SKILL_PATH = DATA_DIR / "req_skill_graph.csv"
+app.include_router(resume_router)
+app.include_router(agents_router)
 
 
 @app.get("/")
 def home():
-    return {
-        "project": "PathForge",
-        "status": "running",
-        "version": "0.1.0",
-    }
+    return {"project": "PathForge", "status": "running", "version": app.version}
 
 
 @app.get("/health")
@@ -33,55 +72,5 @@ def health_check():
 
 @app.get("/roles")
 def get_roles():
-    if not ROLE_SKILL_PATH.exists():
-        raise HTTPException(
-            status_code=500,
-            detail="Role-skill dataset was not found.",
-        )
-
-    try:
-        df = pd.read_csv(ROLE_SKILL_PATH)
-
-        if "role" not in df.columns:
-            raise HTTPException(
-                status_code=500,
-                detail="Dataset does not contain a role column.",
-            )
-
-        roles = sorted(
-            df["role"].dropna().astype(str).str.strip().unique().tolist()
-        )
-
-        return {
-            "count": len(roles),
-            "roles": roles,
-        }
-
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Unable to load roles: {exc}",
-        )
-
-
-from pydantic import BaseModel,Field
-
-
-class AnalyzeRequest(BaseModel):
-    target_role: str = Field(min_length=1)
-    current_skills: list[str] = Field(default_factory=list)
-
-
-
-
-
-
-class RoadmapRequest(BaseModel):
-    target_role: str = Field(min_length=1)
-    current_skills: list[str] = Field(default_factory=list)
-    max_skills: int = Field(default=15, ge=1, le=100)
-
-
-
+    roles = data_store.list_roles()
+    return {"count": len(roles), "roles": roles}

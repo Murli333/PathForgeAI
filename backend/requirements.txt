@@ -1,0 +1,17 @@
+# Versions verified in career_env (Python 3.10) on 2026-12-21.
+fastapi==0.162.5
+uvicorn==0.51.0
+pydantic==2.13.4
+python-multipart==0.0.32
+python-dotenv==1.2.2
+pandas==2.3.3
+numpy==2.2.6
+faiss-cpu==1.14.3
+sentence-transformers==5.6.0
+torch==2.13.0
+pymupdf==1.28.0
+google-genai==2.22.0
+
+# tests
+pytest==9.2.0
+httpx==0.28.1
