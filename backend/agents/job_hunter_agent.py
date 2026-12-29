@@ -136,9 +136,10 @@ class JobHunterAgent:
                 "You tell it when you've applied. It keeps the record and offers to start preparing for the role.",
             ],
             "novelty": [
-                {"title": "India first",
-                 "text": "It looks for jobs in India first, with one-tap searches on LinkedIn, Naukri, Unstop, Indeed, "
-                         "Foundit, Internshala and Wellfound. It only looks abroad when you ask."},
+                {"title": "India first, from real employers",
+                 "text": "It reads the career pages of employers hiring in India, such as Razorpay, Paytm, Meesho, "
+                         "MongoDB and Okta, so every opening links to the company's own application page. One-tap "
+                         "searches on LinkedIn, Naukri, Unstop and more cover the rest. Abroad only when you ask."},
                 {"title": "You hold the keys",
                  "text": "Every ability is a separate tool that runs only if you allowed it. Say no and Job Hunter "
                          "falls back to simply showing you links."},
@@ -165,12 +166,23 @@ class JobHunterAgent:
                         for s in self.discovery.sources],
             "link_sites": {"india": [n for n, _ in INDIA_SITES], "abroad": [n for n, _ in ABROAD_SITES]},
             "limits": [
-                "Live listings in India come from " + " and ".join(dict.fromkeys(india_live or ["Jobicy"]))
-                + ". For many more, use the links to LinkedIn, Naukri, Unstop and other Indian job sites.",
+                self._live_sources_sentence(india_live),
                 "A listing shown here was on the board when searched; it may close at any time.",
                 "Fit labels compare skills in the posting with yours. They are not a chance of being hired.",
             ],
         }
+
+    def _employer_count(self) -> int:
+        return sum(len(getattr(s, "employers", [])) for s in self.discovery.sources)
+
+    def _live_sources_sentence(self, india_live: list[str]) -> str:
+        parts = []
+        if self._employer_count():
+            parts.append(f"the career pages of {self._employer_count()} employers")
+        parts += [n for n in dict.fromkeys(india_live) if n != "Company career pages"]
+        where = " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts) or "public job boards"
+        return (f"Live listings in India come from {where}. For many more, use the links to LinkedIn, Naukri, "
+                "Unstop and other Indian job sites.")
 
     # --------------------------------------------------------------- helpers
     def _harness(self, permissions: set[Permission]) -> AgentHarness:

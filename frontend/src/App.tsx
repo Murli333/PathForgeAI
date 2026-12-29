@@ -358,7 +358,7 @@ export function App() {
           <p className="shrink-0">
             PathForge · built by{' '}
             <a href={OWNER.github} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink-2">
-              {OWNER.handle}
+              {OWNER.name}
             </a>
           </p>
         </footer>

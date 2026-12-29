@@ -404,9 +404,13 @@ function JobsStep({
           {found.sources.map((s, i) => (
             <span key={s.name + i}>
               {i > 0 && ', '}
-              <a href={s.site_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink-2">
-                {s.name}
-              </a>
+              {s.site_url ? (
+                <a href={s.site_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink-2">
+                  {s.name}
+                </a>
+              ) : (
+                s.name
+              )}
               {s.status !== 'ok' && ' (unavailable right now)'}
             </span>
           ))}
@@ -801,9 +805,13 @@ function About({ info }: { info: HunterInfo | null }) {
             .map((s, i) => (
               <span key={s.name}>
                 {i > 0 && ', '}
-                <a href={s.site_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                  {s.name}
-                </a>
+                {s.site_url ? (
+                  <a href={s.site_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                    {s.name}
+                  </a>
+                ) : (
+                  s.name
+                )}
               </span>
             ))}
           . Search links: {info.link_sites.india.join(', ')}.

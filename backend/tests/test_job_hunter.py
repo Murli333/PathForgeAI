@@ -214,7 +214,74 @@ def test_adzuna_only_with_a_key(monkeypatch):
     assert "adzuna_india" not in {s.name for s in boards.default_sources()}
     monkeypatch.setattr(config, "ADZUNA_APP_ID", "id")
     monkeypatch.setattr(config, "ADZUNA_APP_KEY", "key")
-    assert [s.name for s in boards.default_sources()][:2] == ["jobicy_india", "adzuna_india"]
+    assert [s.name for s in boards.default_sources()][:3] == ["company_boards", "jobicy_india", "adzuna_india"]
+
+
+@pytest.mark.parametrize("query,title,ok", [
+    ("Business Intelligence Developer", "BI Engineer", True),
+    ("Machine Learning Engineer", "Senior ML Engineer, Search", True),
+    ("Frontend Developer", "Front-End Engineer", True),
+    ("Data Analyst", "Senior Data Analyst", True),
+    ("Data Analyst", "Data Engineer", False),
+    ("Data Scientist", "Office Manager", False),
+    ("Cloud Security Engineer", "Security Engineer", True),     # one of three words may be missing ...
+    ("Cloud Security Engineer", "Cloud Security Architect", False),  # ... but never the job itself
+])
+def test_title_matching(query, title, ok):
+    assert boards.title_matches(query, title) is ok
+
+
+def test_company_boards_read_all_four_platforms(monkeypatch):
+    from integrations.job_sources import company_boards as cb
+
+    def fake_get(url, params=None):
+        if url.endswith("/boards/acme/jobs"):
+            return {"jobs": [{"id": 1, "title": "Data Analyst", "location": {"name": "Bengaluru, India"},
+                              "absolute_url": "https://boards.greenhouse.io/acme/jobs/1", "first_published": "2026-12-20"},
+                             {"id": 2, "title": "Data Analyst", "location": {"name": "London"},
+                              "absolute_url": "https://boards.greenhouse.io/acme/jobs/2", "first_published": "2026-12-21"}]}
+        if "/boards/acme/jobs/" in url:
+            return {"content": "&lt;p&gt;SQL and Python&lt;/p&gt;"}
+        if "api.lever.co" in url:
+            return [{"id": "L1", "text": "Senior Data Analyst", "country": "IN", "workplaceType": "hybrid",
+                     "categories": {"location": "multiple", "allLocations": ["multiple"], "commitment": "Full time"},
+                     "hostedUrl": "https://jobs.lever.co/bolt/L1", "createdAt": 1766000000000,
+                     "descriptionPlain": "Tableau and SQL", "lists": [{"text": "You have", "content": "<li>Excel</li>"}]}]
+        if "ashbyhq" in url:
+            return {"jobs": [{"id": "A1", "title": "Data Analyst", "location": "Remote", "isRemote": True,
+                              "secondaryLocations": [{"location": "Pune"}], "jobUrl": "https://jobs.ashbyhq.com/c/A1",
+                              "publishedAt": "2026-12-10", "descriptionPlain": "Power BI"},
+                             {"id": "A2", "title": "Data Analyst", "isListed": False, "jobUrl": "https://jobs.ashbyhq.com/c/A2"}]}
+        if url.endswith("/companies/Dee/postings"):
+            assert params["q"] == "Data Analyst"
+            if params.get("country") != "in":                       # the abroad search asks without the India filter
+                return {"content": []}
+            return {"content": [{"id": "S1", "name": "Data Analyst", "releasedDate": "2026-12-01",
+                                 "location": {"city": "mumbai", "country": "in", "fullLocation": "mumbai, , India"}}]}
+        if url.endswith("/companies/Dee/postings/S1"):
+            return {"postingUrl": "https://jobs.smartrecruiters.com/Dee/S1-data-analyst",
+                    "jobAd": {"sections": {"jobDescription": {"text": "<p>Excel</p>"}}}}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(cb, "_get_json", fake_get)
+    source = cb.CompanyBoardsSource([("Acme", "greenhouse", "acme"), ("Bolt", "lever", "bolt"),
+                                     ("Cee", "ashby", "c"), ("Dee", "smartrecruiters", "Dee")], workers=2)
+    jobs = {j.company: j for j in source.search("Data Analyst", 20, region="india")}
+    assert set(jobs) == {"Acme", "Bolt", "Cee", "Dee"}                     # London and the unlisted job are left out
+    assert jobs["Acme"].description == "SQL and Python" and jobs["Acme"].source_name == "Acme careers"
+    assert jobs["Bolt"].location == "India" and "Excel" in jobs["Bolt"].description
+    assert jobs["Cee"].workplace_type == "remote" and jobs["Cee"].location == "Remote, Pune"
+    assert jobs["Dee"].location == "Mumbai, India" and jobs["Dee"].application_url.endswith("S1-data-analyst")
+    assert all(j.market == "india" for j in jobs.values())
+    abroad = source.search("Data Analyst", 20, region="abroad")
+    assert [j.location for j in abroad if j.company == "Acme"] == ["London"]
+
+
+def test_discovery_keeps_only_the_chosen_region(tmp_path):
+    mixed = FakeSource([posting(1), posting(2, company="Far Co", market="abroad")], markets=("india", "abroad"))
+    service = JobDiscoveryService([mixed])
+    assert {j.company for j in service.search(["Data Analyst"], region="india")["jobs"]} == {"Acme"}
+    assert {j.company for j in service.search(["Data Analyst"], region="both")["jobs"]} == {"Acme", "Far Co"}
 
 
 # -------------------------------------------------------------------- queue

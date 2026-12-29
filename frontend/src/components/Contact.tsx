@@ -39,7 +39,7 @@ export function Contact() {
         <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-ember/10 blur-3xl" aria-hidden />
         <div className="relative">
           <Brand size={56} />
-          <h2 className="mt-5 text-2xl font-bold tracking-tight text-ink">Built by {OWNER.handle}</h2>
+          <h2 className="mt-5 text-2xl font-bold tracking-tight text-ink">Built by {OWNER.name}</h2>
           <p className="mt-2 leading-relaxed text-ink-2">
             PathForge started from a simple question: what should someone moving into tech learn next, and will it last?
             It answers from real job postings, explains itself in plain words, and never acts without your say-so.

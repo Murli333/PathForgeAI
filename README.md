@@ -27,7 +27,8 @@ to the home screen.
 
 1. **Choose:** you decide whether it may search the web and keep an apply queue, and where to look: **India** (the default), **India and abroad**, or **abroad only**. If you say no to both, you still get job-site links.
 2. **Openings:** it searches public job APIs (only the role name is sent) and ranks openings against your skills.
-   - **India:** remote roles open to India from Jobicy, and jobs located in India from Adzuna if you add a free key.
+   - **Company career pages:** real openings from 39 employers hiring in India (for example Razorpay, Paytm, Meesho, CRED, Freshworks, MongoDB, Okta, Zscaler, Databricks and Bosch), read from their public job boards on Greenhouse, Lever, Ashby and SmartRecruiters. Every job links to the company's own application page.
+   - **India:** also remote roles open to India from Jobicy, and jobs located in India from Adzuna if you add a free key.
    - **Job sites:** one-tap searches on LinkedIn, Naukri, Unstop, Indeed India, Foundit, Internshala and Wellfound. These sites have no public job API, so Job Hunter only builds the link; it never fetches their pages.
    - **Abroad (on request):** Jobicy worldwide and Arbeitnow, plus LinkedIn, Indeed and Google Jobs links.
 3. **Confirm:** you mark the jobs you want, and it asks once: **"Apply to these jobs?"** A yes adds them to your apply queue.
@@ -145,6 +146,6 @@ python -m pytest -m "not slow"     # fast suite: no model download, no LLM calls
 
 ## Limitations
 
-- Market data is from 2024 tech job postings. Live listings in India are limited to the public APIs above; the job-site links cover the rest.
+- Market data is from 2024 tech job postings. Live listings come from the employers and public APIs above; the job-site links cover the rest of the market.
 - Fit and outlook labels compare skills; they are not a prediction of being hired.
 - There is no Android APK yet: the web app can be added to a phone's home screen instead.

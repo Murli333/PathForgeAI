@@ -114,6 +114,12 @@ trace. Permissions (`web_search`, `apply`) travel with every request and are
 enforced in the backend, not just the UI.
 
 - Sources by market (`integrations/job_sources/boards.py`, cached for an hour, only role names sent):
+  - Company career pages (`integrations/job_sources/company_boards.py`): the public job-board APIs of
+    39 employers hiring in India (Greenhouse, Lever, Ashby, SmartRecruiters). Boards are preloaded in the
+    background at start-up (`WARMUP_JOB_BOARDS`) and cached for an hour; titles are matched with
+    `title_matches` (so "BI Engineer" counts for "Business Intelligence Developer"), each job is tagged
+    India or abroad from its location, and descriptions are fetched for the jobs shown. Add an employer
+    with its platform and board name in `EMPLOYERS`.
   - India: Jobicy with `geo=india` (remote roles open to India); Adzuna India when `ADZUNA_APP_ID` and
     `ADZUNA_APP_KEY` are set.
   - Abroad: Jobicy worldwide and Arbeitnow.
