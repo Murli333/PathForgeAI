@@ -21,7 +21,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Protocol
 
-USER_AGENT = "PathForgeAI/0.3 (career assistant; job search)"
+USER_AGENT = "PathForgeAI/0.4 (career assistant; job search)"
+MARKETS = ("india", "abroad")
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _BLOCK_RE = re.compile(r"</(p|div|li|h[1-6]|ul|ol|tr)>|<br\s*/?>", re.I)
@@ -66,6 +67,7 @@ class JobPosting:
     expires_at: str | None
     retrieved_at: str
     job_status: str = "listed"   # "listed" | "expired"
+    market: str = "abroad"       # "india" (located in or open to India) | "abroad"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -90,5 +92,6 @@ class JobSource(Protocol):
     name: str          # adapter id
     display_name: str
     site_url: str
+    markets: set[str]  # which of MARKETS this board covers
 
     def search(self, query: str, limit: int) -> list[JobPosting]: ...

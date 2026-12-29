@@ -5,11 +5,11 @@ and report the journey (what was learned and when) in plain terms.
 
 from functools import lru_cache
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 
 from repositories.application_store import ApplicationStore
-from repositories.progress_store import ProgressStore
-from schemas.progress import ProfileSync
+from repositories.progress_store import CATEGORIES, ProgressStore
+from schemas.progress import ActivityReport, ProfileSync
 
 router = APIRouter(prefix="/progress", tags=["progress"])
 
@@ -32,6 +32,20 @@ def sync_profile(request: ProfileSync, store: ProgressStore = Depends(get_progre
         request.profile_id, request.skills, request.evidence, request.learned, request.target_role, request.stage
     )
     return {"saved": True, "events": events}
+
+
+@router.post("/activity")
+def report_activity(request: ActivityReport, store: ProgressStore = Depends(get_progress_store)):
+    """The browser reports one of the few things only it sees (a resume upload, an assistant question)."""
+    return store.log_event(request.profile_id, request.kind)
+
+
+@router.get("/{profile_id}/activity")
+def activity(profile_id: str = PROFILE_ID,
+             category: str | None = Query(default=None, pattern="^(" + "|".join(CATEGORIES) + ")$"),
+             store: ProgressStore = Depends(get_progress_store)):
+    """The user's full activity record, newest first."""
+    return store.activity(profile_id, category)
 
 
 @router.get("/{profile_id}")

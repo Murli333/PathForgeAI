@@ -1,14 +1,7 @@
 import { Crosshair, Target } from 'lucide-react';
 
 import type { PageProps } from '../App';
-import { Tilt } from '../components/effects';
 import { Button, Card, Empty, Notice, PageTitle, Skeleton, Tag, toneFor } from '../components/ui';
-
-const GLARE: Record<string, string> = {
-  good: 'rgb(76 212 166 / 0.16)',
-  ok: 'rgb(122 183 255 / 0.16)',
-  warn: 'rgb(255 158 125 / 0.16)',
-};
 import { listSkills } from '../lib/profile';
 
 export function RolesPage({ profile, setProfile, plan, planError, go, hasProfile }: PageProps & { hasProfile: boolean }) {
@@ -40,17 +33,12 @@ export function RolesPage({ profile, setProfile, plan, planError, go, hasProfile
         {roles.map((r) => {
           const isGoal = r.role === plan.target_role;
           return (
-            <Tilt
-              key={r.role}
-              max={6}
-              glare={GLARE[toneFor(r.fit_label)]}
-              className={`flex flex-col rounded-2xl border bg-surface p-5 sm:p-6 ${isGoal ? 'border-ember/40' : 'border-line'}`}
-            >
-              <div className="tilt-pop flex flex-wrap items-center gap-2">
+            <Card key={r.role} interactive className={`flex flex-col ${isGoal ? 'border-ember/40' : ''}`}>
+              <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={toneFor(r.fit_label)}>{r.fit_label}</Tag>
                 {isGoal && <Tag tone="accent">Your goal</Tag>}
               </div>
-              <h2 className="tilt-pop mt-3 text-lg font-bold leading-snug text-ink">{r.role}</h2>
+              <h2 className="mt-3 text-lg font-bold leading-snug text-ink">{r.role}</h2>
               <dl className="mt-3 space-y-2 text-sm">
                 {r.matched_skills.length > 0 && (
                   <div className="flex gap-2">
@@ -76,7 +64,7 @@ export function RolesPage({ profile, setProfile, plan, planError, go, hasProfile
                   </Button>
                 )}
               </div>
-            </Tilt>
+            </Card>
           );
         })}
       </div>

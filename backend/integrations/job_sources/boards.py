@@ -1,10 +1,18 @@
 """
-Adapters for two free public job APIs.
+Adapters for public job APIs, grouped by market (India first, abroad on request).
 
-Jobicy     https://jobicy.com/api/jobs      remote jobs, keyword search via ?tag=
+Jobicy     https://jobicy.com/api/jobs      remote jobs, keyword search via ?tag=, ?geo=india
+           narrows to roles open to people in India.
            Terms: credit Jobicy with a link; apply buttons must go to the original job URL.
 Arbeitnow  https://www.arbeitnow.com/api/job-board-api   mostly Europe, no keyword search
            Terms: free public API, do not abuse, link back. Updated hourly.
+Adzuna     https://api.adzuna.com/v1/api/jobs/in/search/1   jobs located in India.
+           Optional: only used when ADZUNA_APP_ID and ADZUNA_APP_KEY are set (free key at
+           developer.adzuna.com). Terms: label each listing "Adzuna" with a link to the local site.
+
+LinkedIn, Naukri, Unstop, Indeed, Foundit, Internshala and Wellfound offer no public job API
+(and forbid scraping), so Job Hunter only builds search links to them (see
+JobHunterAgent.search_links); it never fetches their pages.
 
 Only the search keywords (a role name) are sent. No resume data ever leaves the backend.
 """
@@ -14,6 +22,7 @@ from __future__ import annotations
 import re
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import httpx
 
@@ -47,13 +56,22 @@ def _get_json(url: str, params: dict | None = None) -> dict:
 
 
 class JobicySource:
-    name = "jobicy"
+    """Remote jobs. With geo="india", only roles open to people based in India."""
+
     display_name = "Jobicy"
     site_url = "https://jobicy.com"
     endpoint = "https://jobicy.com/api/jobs"
 
+    def __init__(self, geo: str | None = None):
+        self.geo = geo
+        self.name = "jobicy_india" if geo == "india" else "jobicy"
+        self.markets = {"india"} if geo == "india" else {"abroad"}
+
     def search(self, query: str, limit: int) -> list[JobPosting]:
-        data = _get_json(self.endpoint, {"count": max(1, min(limit, 50)), "tag": query})
+        params = {"count": max(1, min(limit, 50)), "tag": query}
+        if self.geo:
+            params["geo"] = self.geo
+        data = _get_json(self.endpoint, params)
         retrieved = now_iso()
         jobs = []
         for item in data.get("jobs") or []:
@@ -61,13 +79,14 @@ class JobicySource:
             if not url.startswith("https://jobicy.com/"):
                 continue  # only link to the board's own listing pages
             types = item.get("jobType") or []
+            geo = clean_label(item.get("jobGeo")) or None
             jobs.append(JobPosting(
                 job_key=f"jobicy:{item.get('id')}",
                 source=self.name, source_name=self.display_name, source_url=self.site_url,
                 external_id=str(item.get("id")),
                 title=clean_label(item.get("jobTitle")),
                 company=clean_label(item.get("companyName")),
-                location=clean_label(item.get("jobGeo")) or None,
+                location=("Remote, open to India" if self.geo == "india" else geo),
                 workplace_type="remote",
                 employment_type=clean_label(types[0]) if isinstance(types, list) and types else None,
                 description=clean_html(item.get("jobDescription") or item.get("jobExcerpt")),
@@ -75,6 +94,7 @@ class JobicySource:
                 posted_at=item.get("pubDate") or None,
                 expires_at=item.get("expiryDate") or None,
                 retrieved_at=retrieved,
+                market="india" if self.geo == "india" else "abroad",
             ))
         return jobs
 
@@ -86,6 +106,7 @@ class ArbeitnowSource:
     display_name = "Arbeitnow"
     site_url = "https://www.arbeitnow.com"
     endpoint = "https://www.arbeitnow.com/api/job-board-api"
+    markets = {"abroad"}
 
     def __init__(self):
         self._page: list[dict] | None = None
@@ -129,11 +150,63 @@ class ArbeitnowSource:
                 posted_at=posted,
                 expires_at=None,
                 retrieved_at=retrieved,
+                market="abroad",
             ))
             if len(jobs) >= limit:
                 break
         return jobs
 
 
+class AdzunaSource:
+    """Jobs located in India (Adzuna's official API). Needs a free app id and key."""
+
+    name = "adzuna_india"
+    display_name = "Adzuna"
+    site_url = "https://www.adzuna.in"
+    endpoint = "https://api.adzuna.com/v1/api/jobs/in/search/1"
+    markets = {"india"}
+
+    def __init__(self, app_id: str, app_key: str):
+        self.app_id, self.app_key = app_id, app_key
+
+    def search(self, query: str, limit: int) -> list[JobPosting]:
+        data = _get_json(self.endpoint, {
+            "app_id": self.app_id, "app_key": self.app_key, "what": query,
+            "results_per_page": max(1, min(limit, 50)), "content-type": "application/json",
+        })
+        retrieved = now_iso()
+        jobs = []
+        for item in data.get("results") or []:
+            url = str(item.get("redirect_url") or "")
+            host = urlparse(url).netloc.lower()
+            if not url.startswith("https://") or "adzuna." not in host:
+                continue  # apply through Adzuna's own link to the original listing
+            company = item.get("company") or {}
+            location = item.get("location") or {}
+            contract = str(item.get("contract_time") or "").replace("_", " ").strip()
+            jobs.append(JobPosting(
+                job_key=f"adzuna:{item.get('id')}",
+                source=self.name, source_name=self.display_name, source_url=self.site_url,
+                external_id=str(item.get("id")),
+                title=clean_label(item.get("title")),
+                company=clean_label(company.get("display_name") if isinstance(company, dict) else None),
+                location=clean_label(location.get("display_name") if isinstance(location, dict) else None) or "India",
+                workplace_type="unknown",
+                employment_type=contract.capitalize() or None,
+                description=clean_html(item.get("description")),
+                application_url=url,
+                posted_at=item.get("created") or None,
+                expires_at=None,
+                retrieved_at=retrieved,
+                market="india",
+            ))
+        return jobs
+
+
 def default_sources() -> list:
-    return [JobicySource(), ArbeitnowSource()]
+    """India first. Adzuna joins only when its key is configured."""
+    sources: list = [JobicySource(geo="india")]
+    if config.ADZUNA_APP_ID and config.ADZUNA_APP_KEY:
+        sources.append(AdzunaSource(config.ADZUNA_APP_ID, config.ADZUNA_APP_KEY))
+    sources += [JobicySource(), ArbeitnowSource()]
+    return sources

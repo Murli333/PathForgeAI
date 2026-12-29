@@ -19,12 +19,13 @@ export function CopilotPage({ profile, plan, messages, setMessages }: Props) {
   const [busy, setBusy] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>(STARTERS);
   const [note, setNote] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
-  // Braces matter: in newer Chrome, smooth scrollIntoView returns a Promise, and an effect
-  // may only return a cleanup function.
+  // Keep the newest message in view by scrolling the conversation box only. (Scrolling the
+  // page itself would yank you down to Ask whenever the chat changed.)
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = box.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, busy]);
 
   async function send(text: string) {
@@ -36,6 +37,7 @@ export function CopilotPage({ profile, plan, messages, setMessages }: Props) {
     setBusy(true);
     setNote(null);
     try {
+      api.progress.report(profile.profileId, 'assistant_asked'); // the fact only, never the question
       const reply = await api.chat(message, history, profile, plan?.target_role ?? profile.targetRole);
       setMessages([...history, { role: 'user', content: message }, { role: 'assistant', content: reply.reply }]);
       setSuggestions(reply.follow_ups.length ? reply.follow_ups : STARTERS);
@@ -68,8 +70,8 @@ export function CopilotPage({ profile, plan, messages, setMessages }: Props) {
         }
       />
 
-      <Card className="flex h-[calc(100dvh-17rem)] min-h-[380px] flex-col p-0 sm:p-0 md:h-[68vh]">
-        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+      <Card className="flex h-[70dvh] max-h-[620px] min-h-[420px] flex-col p-0 sm:p-0">
+        <div ref={box} className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
           {messages.length === 0 && (
             <p className="text-sm text-muted">
               Ask anything about your next step{plan ? ` towards ${plan.target_role}` : ''}. Try one of the questions below.
@@ -96,7 +98,6 @@ export function CopilotPage({ profile, plan, messages, setMessages }: Props) {
               ))}
             </div>
           )}
-          <div ref={end} />
         </div>
 
         <div className="border-t border-line p-3 sm:p-4">

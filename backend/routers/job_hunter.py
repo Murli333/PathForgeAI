@@ -1,39 +1,29 @@
 """
 Job Hunter endpoints. One endpoint per step, so the UI can ask the user to
-choose before each one. Permissions and the safety-check outcome travel with
-every request and are enforced in the agent, not just in the UI.
+choose before each one. Permissions travel with every request and are
+enforced in the agent, not just in the UI.
 """
 
 from functools import lru_cache
 
-import httpx
 from fastapi import APIRouter, Depends, Query
 
 from agents.harness import parse_permissions
 from agents.job_hunter_agent import HunterProfile, JobHunterAgent
-from core.exceptions import ServiceUnavailableError
-from integrations.job_sources.base import USER_AGENT
 from integrations.llm.client import get_llm_client
 from repositories.application_store import ApplicationStore
-from schemas.job_hunter import (
-    AccountRequest,
-    ApplicationAction,
-    ApplyRequest,
-    ApproveRequest,
-    FindRequest,
-    ForgetAccountRequest,
-    PrepareRequest,
-    ProfileOnly,
-    PwnedRangeRequest,
-)
+from routers.progress import get_progress_store
+from schemas.job_hunter import ApplicationAction, FindRequest, ProfileOnly, QueueAction, QueueRequest
 from services.job_discovery_service import JobDiscoveryService
 
 router = APIRouter(prefix="/job-hunter", tags=["job hunter"])
+PROFILE_QUERY = Query(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
 
 
 @lru_cache(maxsize=1)
 def _agent() -> JobHunterAgent:
-    return JobHunterAgent(store=ApplicationStore(), discovery=JobDiscoveryService(), llm=get_llm_client())
+    return JobHunterAgent(store=ApplicationStore(), discovery=JobDiscoveryService(), llm=get_llm_client(),
+                          activity=get_progress_store().log_event)
 
 
 def get_job_hunter() -> JobHunterAgent:
@@ -48,33 +38,40 @@ def _profile(request: FindRequest) -> HunterProfile:
 
 
 @router.get("/info")
-def info():
-    return JobHunterAgent.info()
+def info(agent: JobHunterAgent = Depends(get_job_hunter)):
+    return agent.info()
 
 
 @router.post("/find")
 def find(request: FindRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    return agent.find(_profile(request), parse_permissions(request.permissions))
+    return agent.find(_profile(request), parse_permissions(request.permissions), request.region)
 
 
-@router.post("/prepare")
-def prepare(request: PrepareRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    return agent.prepare(_profile(request), request.job_keys, parse_permissions(request.permissions))
+@router.post("/queue")
+def add_to_queue(request: QueueRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
+    """The user's yes to "Apply to these jobs?": queue them, one site at a time."""
+    return agent.queue_jobs(HunterProfile(profile_id=request.profile_id), request.job_keys,
+                            parse_permissions(request.permissions), request.confirmed)
 
 
-@router.post("/approve")
-def approve(request: ApproveRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    return agent.approve(request.profile_id, [i.model_dump() for i in request.items], request.confirmed)
+@router.get("/queue")
+def queue(profile_id: str = PROFILE_QUERY, agent: JobHunterAgent = Depends(get_job_hunter)):
+    return agent.queue(profile_id)
 
 
-@router.post("/apply")
-def apply(request: ApplyRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    return agent.apply(request.profile_id, request.approval_id, parse_permissions(request.permissions))
+@router.post("/queue/open")
+def open_job(request: QueueAction, agent: JobHunterAgent = Depends(get_job_hunter)):
+    """The user's yes to "Open this job's site?". The browser opens it; the user applies there."""
+    return agent.open_job(request.profile_id, request.job_key, parse_permissions(request.permissions))
+
+
+@router.post("/queue/skip")
+def skip(request: ApplicationAction, agent: JobHunterAgent = Depends(get_job_hunter)):
+    return agent.skip(request.profile_id, request.job_key)
 
 
 @router.get("/applications")
-def applications(profile_id: str = Query(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$"),
-                 agent: JobHunterAgent = Depends(get_job_hunter)):
+def applications(profile_id: str = PROFILE_QUERY, agent: JobHunterAgent = Depends(get_job_hunter)):
     return agent.applications(profile_id)
 
 
@@ -92,43 +89,3 @@ def cancel(request: ApplicationAction, agent: JobHunterAgent = Depends(get_job_h
 def clear(request: ProfileOnly, agent: JobHunterAgent = Depends(get_job_hunter)):
     """Forget everything stored for this browser profile (used by 'Clear my data')."""
     return {"removed": agent.store.delete_profile(request.profile_id)}
-
-
-@router.get("/accounts")
-def accounts(profile_id: str = Query(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$"),
-             agent: JobHunterAgent = Depends(get_job_hunter)):
-    """Employers this profile has an account with, and when each password last passed the check."""
-    return agent.accounts(profile_id)
-
-
-@router.post("/accounts")
-def save_account(request: AccountRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    """Remember the account answer (and check outcome) for the employer behind a job. Never a password."""
-    return agent.set_account(request.profile_id, request.job_key, request.has_account, request.check)
-
-
-@router.post("/accounts/forget")
-def forget_account(request: ForgetAccountRequest, agent: JobHunterAgent = Depends(get_job_hunter)):
-    return agent.forget_account(request.profile_id, request.employer)
-
-
-@router.post("/security/pwned-range")
-def pwned_range(request: PwnedRangeRequest):
-    """
-    Breach check with k-anonymity (Have I Been Pwned "range" API).
-
-    The browser hashes the password (SHA-1) and sends only the first 5 of 40
-    hex characters. This endpoint returns every breached hash ending that
-    shares the prefix (several hundred); the browser looks for its own ending
-    locally. Neither this server nor the breach service ever sees the password
-    or its full hash. POST keeps even the prefix out of access logs.
-    """
-    try:
-        response = httpx.get(
-            f"https://api.pwnedpasswords.com/range/{request.prefix.upper()}",
-            headers={"User-Agent": USER_AGENT, "Add-Padding": "true"}, timeout=10,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError as exc:
-        raise ServiceUnavailableError("The breach-check service is not reachable right now.") from exc
-    return {"suffixes": [line.strip() for line in response.text.splitlines() if line.strip()]}

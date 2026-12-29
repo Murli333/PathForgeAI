@@ -2,18 +2,21 @@
 // Pages never use fetch directly; they call these functions and handle ApiError.
 
 import {
+  ActivityCategory,
+  ActivityLog,
   Application,
-  ApplyResult,
   ChatTurn,
   CopilotReply,
-  EmployerAccount,
   FindResult,
   HunterInfo,
   Journey,
+  OpenResult,
   PermissionId,
   Plan,
-  PrepareResult,
   Profile,
+  QueueResult,
+  QueueState,
+  Region,
   ResumeProfile,
   SkillOutlook,
 } from '../types';
@@ -75,7 +78,21 @@ function hunterBase(p: Profile, permissions: PermissionId[]) {
   };
 }
 
+/** A skill employers ask for often (GET /skills/trending). */
+export interface TrendingSkill {
+  skill: string;
+  name: string;
+  category: string | null;
+  outlook_label: string | null;
+  ai_label: string | null;
+}
+
 export const api = {
+  skills: {
+    trending: (limit = 24) =>
+      request<{ skills: TrendingSkill[] }>(`/skills/trending?limit=${limit}`).then((r) => r.skills),
+  },
+
   health: () => request<{ status: string }>('/health', {}, 4000),
 
   roles: () => request<{ roles: string[] }>('/roles').then((r) => r.roles),
@@ -125,48 +142,43 @@ export const api = {
         stage,
       }),
     journey: (profileId: string) => request<Journey>(`/progress/${encodeURIComponent(profileId)}`),
+    /** The browser reports what only it sees. Just the kind of event: never the file or the question. */
+    report: (profileId: string, kind: 'resume_uploaded' | 'assistant_asked') =>
+      post<unknown>('/progress/activity', { profile_id: profileId, kind }).catch(() => undefined),
+    activity: (profileId: string, category?: ActivityCategory) =>
+      request<ActivityLog>(
+        `/progress/${encodeURIComponent(profileId)}/activity${category ? `?category=${category}` : ''}`,
+      ),
     forget: (profileId: string) =>
       request<{ removed: boolean }>(`/progress/${encodeURIComponent(profileId)}`, { method: 'DELETE' }),
   },
 
   hunter: {
     info: () => request<HunterInfo>('/job-hunter/info'),
-    find: (p: Profile, permissions: PermissionId[]) =>
-      post<FindResult>('/job-hunter/find', hunterBase(p, permissions), 60000),
-    prepare: (p: Profile, permissions: PermissionId[], jobKeys: string[]) =>
-      post<PrepareResult>('/job-hunter/prepare', { ...hunterBase(p, permissions), job_keys: jobKeys }, 90000),
-    approve: (profileId: string, items: { job_key: string; package_hash: string }[]) =>
-      post<{ approval_id: string }>('/job-hunter/approve', { profile_id: profileId, items, confirmed: true }),
-    apply: (profileId: string, approvalId: string, permissions: PermissionId[]) =>
-      post<ApplyResult>('/job-hunter/apply', { profile_id: profileId, approval_id: approvalId, permissions }),
-    /** Employers this profile has an account with. Never passwords. */
-    accounts: (profileId: string) =>
-      request<{ accounts: EmployerAccount[] }>(
-        `/job-hunter/accounts?profile_id=${encodeURIComponent(profileId)}`,
-      ).then((r) => r.accounts),
-    /** `check` is only the outcome of the in-browser breach check, never the password. */
-    saveAccount: (profileId: string, jobKey: string, hasAccount: boolean, check: 'passed' | 'compromised' | null) =>
-      post<{ account: EmployerAccount }>('/job-hunter/accounts', {
-        profile_id: profileId, job_key: jobKey, has_account: hasAccount, check,
-      }).then((r) => r.account),
-    forgetAccount: (profileId: string, employer: string) =>
-      post<{ accounts: EmployerAccount[] }>('/job-hunter/accounts/forget', { profile_id: profileId, employer })
-        .then((r) => r.accounts),
+    find: (p: Profile, permissions: PermissionId[], region: Region) =>
+      post<FindResult>('/job-hunter/find', { ...hunterBase(p, permissions), region }, 60000),
+    /** The user's yes to "Apply to these jobs?": they go into the apply queue. */
+    queueJobs: (profileId: string, permissions: PermissionId[], jobKeys: string[]) =>
+      post<QueueResult>('/job-hunter/queue', { profile_id: profileId, permissions, job_keys: jobKeys, confirmed: true }),
+    queue: (profileId: string) => request<QueueState>(`/job-hunter/queue?profile_id=${encodeURIComponent(profileId)}`),
+    /** The user's yes to "Open this job's site?". Records it; the browser opens the page. */
+    open: (profileId: string, permissions: PermissionId[], jobKey: string) =>
+      post<OpenResult>('/job-hunter/queue/open', { profile_id: profileId, permissions, job_key: jobKey }),
+    skip: (profileId: string, jobKey: string) =>
+      post<QueueState>('/job-hunter/queue/skip', { profile_id: profileId, job_key: jobKey }),
     applications: (profileId: string) =>
       request<{ applications: Application[] }>(
         `/job-hunter/applications?profile_id=${encodeURIComponent(profileId)}`,
       ).then((r) => r.applications),
     markSubmitted: (profileId: string, jobKey: string) =>
-      post<{ applications: Application[] }>('/job-hunter/applications/mark-submitted', {
-        profile_id: profileId, job_key: jobKey,
-      }).then((r) => r.applications),
+      post<{ applications: Application[]; next_question: string; applied: string }>(
+        '/job-hunter/applications/mark-submitted',
+        { profile_id: profileId, job_key: jobKey },
+      ),
     cancel: (profileId: string, jobKey: string) =>
       post<{ applications: Application[] }>('/job-hunter/applications/cancel', {
         profile_id: profileId, job_key: jobKey,
       }).then((r) => r.applications),
     clear: (profileId: string) => post<{ removed: number }>('/job-hunter/applications/clear', { profile_id: profileId }),
-    /** Sends only the first 5 characters of the password's SHA-1 hash. */
-    pwnedRange: (prefix: string) =>
-      post<{ suffixes: string[] }>('/job-hunter/security/pwned-range', { prefix }, 15000).then((r) => r.suffixes),
   },
 };

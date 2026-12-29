@@ -1,6 +1,5 @@
-// Small helpers: what the browser remembers, how skills are written, and the breach check.
+// Small helpers: what the browser remembers and how skills are written.
 
-import { api } from '../services/api';
 import { Profile } from '../types';
 
 const STORAGE_KEY = 'pathforge.profile.v1';
@@ -59,29 +58,4 @@ export function skillName(skill: string): string {
 export function listSkills(skills: string[], max = 4): string {
   const names = skills.slice(0, max).map(skillName);
   return names.join(', ') + (skills.length > max ? ' and more' : '');
-}
-
-// -------------------------------------------------------------- breach check
-async function sha1Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase();
-}
-
-/**
- * Has this password appeared in a known data breach?
- * The password is hashed here in the browser. Only the first 5 of the hash's 40
- * characters are sent; the matching is done locally against the returned list.
- * The password itself, and its full hash, never leave this device.
- */
-export async function passwordIsBreached(password: string): Promise<boolean> {
-  const hash = await sha1Hex(password);
-  const suffixes = await api.hunter.pwnedRange(hash.slice(0, 5));
-  const mine = hash.slice(5);
-  return suffixes.some((line) => {
-    const [suffix, count] = line.split(':');
-    return suffix === mine && Number(count) > 0; // padded entries have a count of 0
-  });
 }

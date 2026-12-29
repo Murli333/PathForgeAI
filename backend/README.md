@@ -58,16 +58,17 @@ skill extractor (C vs C++, aliases such as AWS) and exact re-posts counted once
 | POST | `/agents/roadmap` | Roadmap Agent from skills and/or pasted resume text |
 | POST | `/agents/roadmap/upload` | Roadmap Agent from an uploaded resume |
 | POST | `/agents/chat` | Career Copilot (tool-calling, grounded; `plain_language` for number-free answers) |
-| GET | `/job-hunter/info` | Job Hunter: permissions, steps, novelty, sources, limits |
-| POST | `/job-hunter/find` | Search job boards (needs `web_search`) or return search links |
-| POST | `/job-hunter/prepare` | Draft notes for picked jobs (needs `apply` + a clear account step per employer); flags duplicates |
-| GET/POST | `/job-hunter/accounts…` | Employer accounts: list, save an answer (+ breach-check outcome), forget. Never a password |
-| POST | `/job-hunter/approve` | Explicit yes, bound to exact content; single use, expires in 15 minutes |
-| POST | `/job-hunter/apply` | Hand off to the official page and record it (never claims submission) |
-| GET/POST | `/job-hunter/applications…` | Ledger: list, mark submitted, cancel, clear |
-| POST | `/job-hunter/security/pwned-range` | Breach check proxy (k-anonymity: 5-character hash prefix only) |
+| GET | `/job-hunter/info` | Job Hunter: permissions, regions, steps, novelty, sources, limits |
+| POST | `/job-hunter/find` | Search job boards by `region` (`india` default, `abroad`, `both`; needs `web_search`) plus job-site links |
+| POST | `/job-hunter/queue` | Add marked jobs to the apply queue (needs `apply` and `confirmed: true`); refuses repeats |
+| GET | `/job-hunter/queue` | The queue in order, the next job and the "Open this job's site?" question |
+| POST | `/job-hunter/queue/open` | The user's yes to opening one job's site: records it, returns the URL (needs `apply`) |
+| POST | `/job-hunter/queue/skip` | Move a queued job to the back |
+| GET/POST | `/job-hunter/applications…` | Record: list, mark applied, remove, clear |
 | POST | `/progress/profile` | Save a browser profile (skill names, evidence, learned skills, goal, stage); records what changed |
+| POST | `/progress/activity` | The browser reports `resume_uploaded` or `assistant_asked` (the kind only) |
 | GET | `/progress/{profile_id}` | Journey: skills learned, days in a row, this week, stage history, timeline |
+| GET | `/progress/{profile_id}/activity` | Full activity record, newest first, with counts per category (`learning`, `jobs`, `assistant`) |
 | DELETE | `/progress/{profile_id}` | "Start over and clear my data": profile, history and applications |
 
 ## Scoring (all weights in `core/config.py`)
@@ -87,8 +88,9 @@ None of these are hiring probabilities. Market data is an April 2024 posting sna
 `repositories/progress_store.py` keeps each browser profile in the same SQLite file as the Job Hunter
 (`data/app_state/pathforge.db`, git-ignored). The frontend sends the whole profile after each change;
 the store compares it with the saved one and records plain events ("Learned Docker", "Set your goal").
-Only skill names, evidence labels, the goal and the plan stage are stored: never resume text, files,
-names, contact details or passwords.
+Job Hunter adds its steps (searched, queued, opened, applied, removed) and the browser reports resume
+uploads and assistant questions (the kind of event only). The Profile page shows this as an activity
+history. Never stored: resume text or files, chat messages, names, contact details, passwords.
 
 ## Using it on a phone
 
@@ -108,19 +110,19 @@ Both commands make the servers reachable from your local network, so stop them w
 
 A separate agent (`agents/job_hunter_agent.py`) that runs every tool through
 `agents/harness.py`, a permission-checked tool runner with a call budget and a
-trace. Permissions (`web_search`, `apply`) travel with every request, and the
-employer-account step is enforced in the backend, not just the UI.
+trace. Permissions (`web_search`, `apply`) travel with every request and are
+enforced in the backend, not just the UI.
 
-- Sources: Jobicy and Arbeitnow public APIs (credited, linked, cached for an hour). Only role names are sent.
+- Sources by market (`integrations/job_sources/boards.py`, cached for an hour, only role names sent):
+  - India: Jobicy with `geo=india` (remote roles open to India); Adzuna India when `ADZUNA_APP_ID` and
+    `ADZUNA_APP_KEY` are set.
+  - Abroad: Jobicy worldwide and Arbeitnow.
+  - Links only (no public API, scraping not allowed): LinkedIn, Naukri, Unstop, Indeed India, Foundit,
+    Internshala, Wellfound; abroad: LinkedIn, Indeed, Google Jobs.
 - Matching: `services/job_matching_service.py`, 0.70 x technical-skill coverage + 0.30 x title alignment; shown as a fit label.
-- Applying: no job board offers a submission API, so the agent prepares a note (template, user's own skills only),
-  opens the official page, and records "waiting for you to submit". Only the user can mark it applied.
-- Ledger: SQLite at `data/app_state/pathforge.db` (git-ignored). A role can't be applied to twice.
-- Employer accounts (table `employer_accounts`): per profile and employer, whether the user has an
-  account and when its password last passed the breach check. No password, username or email is stored.
-  - No account -> `register` (case 1): the user creates it on the employer's page and chooses the password there.
-  - Account -> the password for that employer is checked in the browser (k-anonymity); `sign_in` (case 2)
-    while the check is under `ACCOUNT_CHECK_FRESH_DAYS` (30) old. A breached password holds the role back,
-    and the state is checked again at hand-off.
-  - After handing off, the agent asks "Start preparing for this role?" and the UI opens My plan (case 3).
+- Apply queue: marked jobs are queued after an explicit yes. One at a time, the user agrees to open a
+  job's own site and applies there themselves; the agent records queued -> opened -> applied.
+  It never asks for passwords, never fills in or submits forms, and never writes application text.
+- Record: SQLite at `data/app_state/pathforge.db` (git-ignored). A role can't be queued or applied to twice.
+  Every step is also written to the user's activity history.
 

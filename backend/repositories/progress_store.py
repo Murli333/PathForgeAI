@@ -1,15 +1,18 @@
 """
-SQLite store for each user's plan progress.
+SQLite store for each user's record: their plan progress and their activity.
 
 The browser keeps a random profile id. Every time the profile changes, the
 frontend sends the whole profile here; the store compares it with what it had
 and records what happened as plain events ("learned Docker", "set a goal").
-That history is what the Home page's progress tracker shows.
+Job Hunter adds its own events (searched, queued, opened, applied), and the
+app adds "uploaded a resume" and "asked the assistant". That history is the
+Profile page's activity log and the Home page's journey tracker.
 
 Stored: skill names, how each skill was shown (evidence), skills learned since,
-the goal role and the plan stage. Never stored: resume text, files, names,
-contact details or passwords. Same database file as the Job Hunter
-(data/app_state/, git-ignored); a new connection per call keeps it thread-safe.
+the goal role, the plan stage, and what the user did and when. Never stored:
+resume text, files, chat messages, names, contact details or passwords. Same
+database file as the Job Hunter (data/app_state/, git-ignored); a new
+connection per call keeps it thread-safe.
 """
 
 from __future__ import annotations
@@ -47,7 +50,22 @@ CREATE INDEX IF NOT EXISTS idx_progress_profile ON progress_events (profile_id, 
 STARTED, SKILLS_ADDED, LEARNED, UNLEARNED, GOAL_SET, GOAL_CLEARED, STAGE = (
     "started", "skills_added", "learned", "unlearned", "goal_set", "goal_cleared", "stage",
 )
+RESUME_UPLOADED, ASSISTANT_ASKED = "resume_uploaded", "assistant_asked"
+JOBS_SEARCHED, JOBS_QUEUED, JOB_OPENED, JOB_APPLIED, JOB_REMOVED = (
+    "jobs_searched", "jobs_queued", "job_opened", "job_applied", "job_removed",
+)
+CATEGORIES = {
+    "learning": {STARTED, SKILLS_ADDED, LEARNED, UNLEARNED, GOAL_SET, GOAL_CLEARED, STAGE, RESUME_UPLOADED},
+    "jobs": {JOBS_SEARCHED, JOBS_QUEUED, JOB_OPENED, JOB_APPLIED, JOB_REMOVED},
+    "assistant": {ASSISTANT_ASKED},
+}
+CLIENT_KINDS = {RESUME_UPLOADED, ASSISTANT_ASKED}  # the only kinds the browser may report itself
 TIMELINE_LIMIT = 20
+ACTIVITY_LIMIT = 200
+
+
+def category_of(kind: str) -> str:
+    return next((c for c, kinds in CATEGORIES.items() if kind in kinds), "learning")
 
 
 def _now() -> datetime:
@@ -90,7 +108,32 @@ def describe(kind: str, detail: str) -> str:
         return "Let PathForge suggest a goal"
     if kind == STAGE:
         return f"Reached the {detail} stage"
+    if kind == RESUME_UPLOADED:
+        return "Uploaded a resume"
+    if kind == ASSISTANT_ASKED:
+        return "Asked the career assistant a question"
+    if kind == JOBS_SEARCHED:
+        data = _load(detail)
+        found = data.get("found", 0)
+        return f"Searched for jobs {data.get('where', '')}".rstrip() + f": {found} opening{'s' if found != 1 else ''} found"
+    if kind == JOBS_QUEUED:
+        roles = _load(detail).get("roles", [])
+        return f"Added {roles[0]} to your apply queue" if len(roles) == 1 else f"Added {len(roles)} jobs to your apply queue"
+    if kind == JOB_OPENED:
+        return f"Opened the application page: {detail}"
+    if kind == JOB_APPLIED:
+        return f"Applied: {detail}"
+    if kind == JOB_REMOVED:
+        return f"Removed from your queue: {detail}"
     return detail or kind
+
+
+def _load(detail: str) -> dict:
+    try:
+        value = json.loads(detail or "{}")
+        return value if isinstance(value, dict) else {}
+    except ValueError:
+        return {}
 
 
 def _join(names: list[str], limit: int = 3) -> str:
@@ -196,6 +239,36 @@ class ProgressStore:
             )
         return [{"kind": k, "text": describe(k, d), "at": now} for k, d in events]
 
+    def log_event(self, profile_id: str, kind: str, detail: str | dict = "") -> dict:
+        """Record one thing the user did (Job Hunter steps, resume uploads, assistant questions)."""
+        if kind not in set().union(*CATEGORIES.values()):
+            raise ValueError(f"Unknown activity kind: {kind}")
+        text = json.dumps(detail) if isinstance(detail, dict) else str(detail)
+        now = _iso(_now())
+        with self._connect() as con:
+            con.execute(
+                "INSERT INTO progress_events (profile_id, kind, detail, created_at) VALUES (?, ?, ?, ?)",
+                (profile_id, kind, text[:500], now),
+            )
+        return {"kind": kind, "category": category_of(kind), "text": describe(kind, text), "at": now}
+
+    def activity(self, profile_id: str, category: str | None = None, limit: int = ACTIVITY_LIMIT) -> dict:
+        """The user's full record, newest first, with a count per category."""
+        with self._connect() as con:
+            rows = con.execute(
+                "SELECT kind, detail, created_at FROM progress_events WHERE profile_id = ? ORDER BY id DESC",
+                (profile_id,),
+            ).fetchall()
+        counts = {c: 0 for c in CATEGORIES}
+        events = []
+        for r in rows:
+            cat = category_of(r["kind"])
+            counts[cat] += 1
+            if (category is None or cat == category) and len(events) < limit:
+                events.append({"kind": r["kind"], "category": cat, "text": describe(r["kind"], r["detail"]),
+                               "at": r["created_at"]})
+        return {"events": events, "counts": counts, "total": len(rows)}
+
     def delete_profile(self, profile_id: str) -> bool:
         with self._connect() as con:
             n = con.execute("DELETE FROM profiles WHERE profile_id = ?", (profile_id,)).rowcount
@@ -234,7 +307,8 @@ class ProgressStore:
         } & learned_now
 
         timeline = [
-            {"kind": r["kind"], "text": describe(r["kind"], r["detail"]), "at": r["created_at"]}
+            {"kind": r["kind"], "category": category_of(r["kind"]), "text": describe(r["kind"], r["detail"]),
+             "at": r["created_at"]}
             for r in reversed(rows[-TIMELINE_LIMIT:])
         ]
         stages = [{"stage": r["detail"], "at": r["created_at"]} for r in rows if r["kind"] == STAGE]
