@@ -44,6 +44,7 @@ export function HomePage({ profile, setProfile, plan, journey, go }: PageProps) 
         fileName: file.name,
         feedback: parsed.feedback,
       });
+      api.progress.report(profile.profileId, 'resume_uploaded');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -333,7 +334,7 @@ const STEPS = [
   { title: 'Add your resume', text: 'PathForge picks out your skills and notes which ones your projects prove.' },
   { title: 'See where you stand', text: 'A stage, the must-have skills you already bring and the ones still missing.' },
   { title: 'Learn in order', text: 'One skill at a time, starting with the one that opens the most doors.' },
-  { title: 'Apply with care', text: 'Live openings matched to you. You confirm every application yourself.' },
+  { title: 'Apply on your terms', text: 'Openings in India matched to you. You apply on each job’s own site yourself.' },
 ];
 
 function HowItWorks() {
@@ -390,8 +391,8 @@ const FEATURES: {
     page: 'hunter',
     icon: Crosshair,
     title: 'Job Hunter',
-    text: 'An agent that finds live openings for you, checks your account safety and asks before every step.',
-    how: 'You choose what it may do',
+    text: 'Finds jobs in India that fit you, keeps a queue of the ones you mark, and opens each job’s site only when you say so.',
+    how: 'India first, abroad if you ask',
     span: 'md:col-span-2',
   },
   {

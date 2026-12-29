@@ -105,3 +105,38 @@ def test_timeline_uses_display_names(store):
     events = store.save_profile(PID, ["power bi", "sql"], {}, ["machine learning"], None)
     texts = [e["text"] for e in events]
     assert "Added Power BI and SQL" in texts and "Learned Machine learning" in texts
+
+
+def test_activity_record_and_categories(store):
+    store.save_profile(PID, ["Python"], {}, ["SQL"], "Data Analyst")
+    store.log_event(PID, "resume_uploaded")
+    store.log_event(PID, "assistant_asked")
+    store.log_event(PID, "jobs_searched", {"where": "in India", "found": 1})
+    log = store.activity(PID)
+    assert log["counts"] == {"learning": 5, "jobs": 1, "assistant": 1} and log["total"] == 7
+    assert log["events"][0]["text"] == "Searched for jobs in India: 1 opening found"
+    assert log["events"][1] == {**log["events"][1], "category": "assistant", "text": "Asked the career assistant a question"}
+    assert [e["category"] for e in store.activity(PID, "jobs")["events"]] == ["jobs"]
+    with pytest.raises(ValueError):
+        store.log_event(PID, "made_up_kind")
+
+
+def test_activity_api_accepts_only_safe_kinds(tmp_path):
+    from main import app
+    from routers import progress as progress_router
+
+    test_store = ProgressStore(tmp_path / "api.db")
+    app.dependency_overrides[progress_router.get_progress_store] = lambda: test_store
+    try:
+        client = TestClient(app)
+        ok = client.post("/progress/activity", json={"profile_id": PID, "kind": "resume_uploaded"})
+        assert ok.status_code == 200 and ok.json()["text"] == "Uploaded a resume"
+        assert client.post("/progress/activity", json={"profile_id": PID, "kind": "job_applied"}).status_code == 422
+        assert client.post("/progress/activity", json={"profile_id": PID, "kind": "assistant_asked",
+                                                       "detail": "my secret question"}).json()["text"] == \
+            "Asked the career assistant a question"
+        log = client.get(f"/progress/{PID}/activity").json()
+        assert log["total"] == 2 and "secret" not in str(log)
+        assert client.get(f"/progress/{PID}/activity", params={"category": "nope"}).status_code == 422
+    finally:
+        app.dependency_overrides.clear()

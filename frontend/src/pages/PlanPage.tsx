@@ -3,7 +3,7 @@ import { Check, MessageCircle, PartyPopper, Sparkles, Undo2 } from 'lucide-react
 
 import type { PageProps } from '../App';
 import { JourneyCard } from '../components/JourneyCard';
-import { Tilt, burst } from '../components/effects';
+import { burst } from '../components/effects';
 import { Button, Card, Empty, Notice, PageTitle, Skeleton, StageDots, Tag, toneFor, trackPointer } from '../components/ui';
 import { skillName } from '../lib/profile';
 
@@ -84,13 +84,13 @@ export function PlanPage({
         <div className="space-y-5">
           {/* Start here: the one thing to do now. */}
           {start ? (
-            <Tilt max={4} depth={4} className="overflow-hidden rounded-2xl border border-ember/35 bg-gradient-to-br from-ember/[0.14] via-surface to-surface p-5 sm:p-7">
+            <section className="relative overflow-hidden rounded-2xl border border-ember/35 bg-gradient-to-br from-ember/[0.14] via-surface to-surface p-5 sm:p-7">
               <div className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full bg-ember/15 blur-3xl" aria-hidden />
               <div className="relative">
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-ember">
                   <Sparkles className="h-4 w-4" aria-hidden /> Start here
                 </p>
-                <div className="tilt-pop mt-3 flex flex-wrap items-center gap-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
                   <h2 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{skillName(start.skill)}</h2>
                   <Tag tone={toneFor(start.importance_label)}>{start.importance_label}</Tag>
                 </div>
@@ -109,7 +109,7 @@ export function PlanPage({
                   </Button>
                 </div>
               </div>
-            </Tilt>
+            </section>
           ) : (
             <Notice tone="success">You already have every skill this role asks for. Show them off in projects.</Notice>
           )}
@@ -132,7 +132,11 @@ export function PlanPage({
                         <span className="font-semibold text-ink">{skillName(step.skill)}</span>
                         <Tag tone={toneFor(step.importance_label)}>{step.importance_label}</Tag>
                       </div>
-                      <p className="mt-0.5 text-sm leading-relaxed text-muted">{step.plain_reason}</p>
+                      {step.builds_on.length > 0 && (
+                        <p className="mt-0.5 text-sm text-muted" title={step.plain_reason}>
+                          Builds on {step.builds_on.slice(0, 2).map((b) => skillName(b.skill)).join(' and ')}
+                        </p>
+                      )}
                     </div>
                     <button
                       onClick={(e) => {
@@ -148,7 +152,7 @@ export function PlanPage({
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 text-xs text-faint">Ordered by how much this role needs each skill.</p>
+              <p className="mt-3 text-xs text-faint">Ordered by how much {plan.target_role} roles need each skill.</p>
             </Card>
           )}
 

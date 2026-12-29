@@ -36,6 +36,7 @@ export function CopilotPage({ profile, plan, messages, setMessages }: Props) {
     setBusy(true);
     setNote(null);
     try {
+      api.progress.report(profile.profileId, 'assistant_asked'); // the fact only, never the question
       const reply = await api.chat(message, history, profile, plan?.target_role ?? profile.targetRole);
       setMessages([...history, { role: 'user', content: message }, { role: 'assistant', content: reply.reply }]);
       setSuggestions(reply.follow_ups.length ? reply.follow_ups : STARTERS);

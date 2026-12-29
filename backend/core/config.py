@@ -191,9 +191,11 @@ JOB_MIN_SKILLS_FOR_FULL_COVERAGE = 3
 JOB_FIT_BANDS: list[tuple[float, str]] = [
     (0.65, "Strong fit"), (0.45, "Good fit"), (0.25, "Possible fit"), (0.0, "Stretch"),
 ]
-MAX_APPLICATIONS_PER_BATCH = 5
-APPROVAL_TTL_SECONDS = 900  # a confirmation is valid for 15 minutes
-ACCOUNT_CHECK_FRESH_DAYS = 30  # a passed breach check on an employer account is trusted this long
+MAX_QUEUE_BATCH = 10  # jobs that can be added to the apply queue at once
+# Optional India job source (free key from developer.adzuna.com). Without it, India
+# results come from Jobicy's "open to India" remote roles plus links to Indian job sites.
+ADZUNA_APP_ID = os.getenv("ADZUNA_APP_ID", "").strip()
+ADZUNA_APP_KEY = os.getenv("ADZUNA_APP_KEY", "").strip()
 
 
 def validate_weights() -> None:

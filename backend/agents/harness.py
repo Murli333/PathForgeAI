@@ -35,9 +35,9 @@ PERMISSION_INFO: dict[Permission, dict[str, str]] = {
         "if_denied": "You get ready-made search links for your roles instead.",
     },
     Permission.APPLY: {
-        "title": "Prepare applications and keep track of them",
-        "allows": "Job Hunter drafts a short note for each role you pick, takes you to the official application page, "
-                  "and remembers where you applied so it never applies twice.",
+        "title": "Keep an apply queue",
+        "allows": "Job Hunter keeps a queue of the jobs you mark and opens each job's own site only when you say so. "
+                  "You fill in every application yourself, and it remembers where you applied so you never apply twice.",
         "if_denied": "You get the job links only, and apply on your own.",
     },
 }

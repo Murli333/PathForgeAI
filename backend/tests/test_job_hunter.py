@@ -1,15 +1,25 @@
+"""Job Hunter: India-first search, the apply queue, and what it must never do."""
+
 import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from agents.harness import AgentHarness, Permission, Tool, parse_permissions
-from agents.job_hunter_agent import ALREADY_APPLIED, ALREADY_STARTED, HunterProfile, JobHunterAgent
+from agents.job_hunter_agent import (
+    ALREADY_APPLIED,
+    ALREADY_QUEUED,
+    ALREADY_STARTED,
+    HunterProfile,
+    JobHunterAgent,
+)
 from conftest import FakeLLM
 from core import config
 from core.exceptions import ConflictError, InvalidInputError, PermissionDeniedError
+from integrations.job_sources import boards
 from integrations.job_sources.base import JobPosting, JobSourceError, clean_html, now_iso
 from repositories.application_store import ApplicationStore
+from repositories.progress_store import ProgressStore
 from services.job_discovery_service import JobDiscoveryService
 from services.job_matching_service import match_job, rank_jobs
 
@@ -19,23 +29,25 @@ PROFILE = HunterProfile(
     current_skills=["python", "sql", "tableau", "git"],
     skill_evidence={"python": "demonstrated", "sql": "demonstrated", "tableau": "listed", "git": "listed"},
 )
+PID = PROFILE.profile_id
 
 
 def posting(n, title="Data Analyst", company="Acme", description="We need SQL, Python and Tableau.", expires=None,
-            source="fake"):
+            source="fake", market="india"):
     return JobPosting(
         job_key=f"{source}:{n}", source=source, source_name="FakeBoard", source_url="https://fake.example",
-        external_id=str(n), title=title, company=company, location="Remote", workplace_type="remote",
-        employment_type="Full-Time", description=description, application_url=f"https://fake.example/jobs/{n}",
-        posted_at=now_iso(), expires_at=expires, retrieved_at=now_iso(),
+        external_id=str(n), title=title, company=company, location="Bengaluru", workplace_type="onsite",
+        employment_type="Full-Time", description=description, application_url=f"https://www.fake.example/jobs/{n}",
+        posted_at=now_iso(), expires_at=expires, retrieved_at=now_iso(), market=market,
     )
 
 
 class FakeSource:
-    name, display_name, site_url = "fake", "FakeBoard", "https://fake.example"
+    display_name, site_url = "FakeBoard", "https://fake.example"
 
-    def __init__(self, jobs=None, error=False):
+    def __init__(self, jobs=None, error=False, name="fake", markets=("india",)):
         self.jobs, self.error, self.calls = jobs or [], error, []
+        self.name, self.markets = name, set(markets)
 
     def search(self, query, limit):
         self.calls.append(query)
@@ -57,23 +69,24 @@ def source():
 
 
 @pytest.fixture
-def agent(tmp_path, source):
-    return JobHunterAgent(store=ApplicationStore(tmp_path / "test.db"), discovery=JobDiscoveryService([source]))
+def abroad():
+    return FakeSource([posting(9, company="Berlin GmbH", source="far", market="abroad")], name="far", markets=("abroad",))
 
 
-def find_ready(agent, has_account=False, check=None):
-    """Search, then answer the account question for every employer found (no account by default)."""
-    result = agent.find(PROFILE, BOTH)
-    for job in result["jobs"]:
-        agent.set_account(PROFILE.profile_id, job["job_key"], has_account, check)
-    return result
+@pytest.fixture
+def progress(tmp_path):
+    return ProgressStore(tmp_path / "test.db")
 
 
-def prepare_and_apply(agent, keys, profile=PROFILE):
-    prepared = agent.prepare(profile, keys, BOTH)
-    ready = [{"job_key": i["job_key"], "package_hash": i["package_hash"]} for i in prepared["items"] if i["status"] == "ready"]
-    approval = agent.approve(profile.profile_id, ready, confirmed=True)
-    return agent.apply(profile.profile_id, approval["approval_id"], BOTH)
+@pytest.fixture
+def agent(tmp_path, source, abroad, progress):
+    return JobHunterAgent(store=ApplicationStore(tmp_path / "test.db"), discovery=JobDiscoveryService([source, abroad]),
+                          activity=progress.log_event)
+
+
+def queue(agent, keys):
+    agent.find(PROFILE, BOTH)
+    return agent.queue_jobs(PROFILE, keys, BOTH, confirmed=True)
 
 
 # ------------------------------------------------------------------ harness
@@ -120,11 +133,33 @@ def test_clean_html():
 
 
 # --------------------------------------------------------------------- find
+def test_india_is_the_default_and_abroad_only_on_request(agent, source, abroad):
+    india = agent.find(PROFILE, BOTH)
+    assert india["region"] == "india" and abroad.calls == [] and source.calls
+    assert {j["market"] for j in india["jobs"]} == {"india"}
+    both = agent.find(PROFILE, BOTH, "both")
+    assert {j["company"] for j in both["jobs"]} >= {"Acme", "Berlin GmbH"}
+    only_abroad = agent.find(PROFILE, BOTH, "abroad")
+    assert [j["company"] for j in only_abroad["jobs"]] == ["Berlin GmbH"]
+    with pytest.raises(InvalidInputError):
+        agent.find(PROFILE, BOTH, "mars")
+
+
+def test_india_job_site_links(agent):
+    links = agent.find(PROFILE, BOTH)["search_links"][0]
+    sites = {l["site"]: l["url"] for l in links["links"]}
+    assert links["role"] == "Data Analyst"
+    assert sites["Naukri"] == "https://www.naukri.com/data-analyst-jobs-in-india"
+    assert sites["Unstop"] == "https://unstop.com/job?oppstatus=open&searchTerm=Data%20Analyst"
+    assert sites["LinkedIn"].endswith("keywords=Data+Analyst&location=India")
+    assert {"Indeed India", "Foundit", "Internshala", "Wellfound"} <= set(sites)
+    abroad_links = agent.find(PROFILE, BOTH, "abroad")["search_links"][0]["links"]
+    assert {l["market"] for l in abroad_links} == {"abroad"} and "Naukri" not in {l["site"] for l in abroad_links}
+
+
 def test_without_web_permission_only_links_are_returned(agent, source):
     result = agent.find(PROFILE, set())
-    assert result["mode"] == "search_links" and result["jobs"] == []
-    assert source.calls == []                                   # nothing was fetched
-    assert result["search_links"][0]["role"] == "Data Analyst"
+    assert result["mode"] == "search_links" and result["jobs"] == [] and source.calls == []
     assert all(l["url"].startswith("https://") for l in result["search_links"][0]["links"])
 
 
@@ -133,261 +168,188 @@ def test_find_ranks_dedupes_and_drops_expired(agent):
     keys = [j["job_key"] for j in result["jobs"]]
     assert keys[0] == "fake:1" and "fake:3" not in keys and "fake:5" not in keys
     assert result["mode"] == "links_only" and result["apply_blocked_reason"] == "permission"
-    assert result["jobs"][-1]["fit_label"] == "Not enough detail"
-    assert all(j["application_url"].startswith("https://fake.example/jobs/") for j in result["jobs"])
-
-
-def test_apply_mode_needs_only_the_apply_permission(agent):
-    assert agent.find(PROFILE, BOTH)["mode"] == "can_apply"
-    assert agent.find(PROFILE, {Permission.WEB_SEARCH})["apply_blocked_reason"] == "permission"
+    assert result["jobs"][0]["apply_site"] == "fake.example"
 
 
 def test_failed_board_is_reported_not_hidden(tmp_path):
     agent = JobHunterAgent(ApplicationStore(tmp_path / "t.db"), JobDiscoveryService([FakeSource(error=True)]))
     result = agent.find(PROFILE, {Permission.WEB_SEARCH})
     assert result["sources"][0]["status"] == "unavailable" and result["jobs"] == []
-    assert result["search_links"]                                # still gives the user somewhere to go
+    assert result["search_links"]
 
 
-# ------------------------------------------------------------ prepare/apply
-def test_prepare_refused_without_apply_permission(agent):
-    find_ready(agent)
-    with pytest.raises(PermissionDeniedError):
-        agent.prepare(PROFILE, ["fake:1"], {Permission.WEB_SEARCH})
+# ------------------------------------------------------------------ sources
+def test_jobicy_india_asks_for_roles_open_to_india(monkeypatch):
+    seen = {}
+
+    def fake_get(url, params=None):
+        seen.update(params)
+        return {"jobs": [{"id": 7, "url": "https://jobicy.com/jobs/7-x", "jobTitle": "Data Analyst", "companyName": "Remote Co",
+                          "jobGeo": "APAC", "jobDescription": "<p>SQL</p>", "pubDate": "2026-12-01"}]}
+
+    monkeypatch.setattr(boards, "_get_json", fake_get)
+    job = boards.JobicySource(geo="india").search("data analyst", 10)[0]
+    assert seen["geo"] == "india" and job.market == "india" and job.location == "Remote, open to India"
+    assert boards.JobicySource().markets == {"abroad"}
 
 
-# --------------------------------------------------------- employer accounts
-def test_unknown_account_holds_the_role_back(agent):
+def test_adzuna_india_adapter(monkeypatch):
+    def fake_get(url, params=None):
+        assert url.endswith("/jobs/in/search/1") and params["what"] == "data analyst"
+        return {"results": [
+            {"id": 1, "title": "Data Analyst", "company": {"display_name": "Infra Ltd"},
+             "location": {"display_name": "Pune, Maharashtra"}, "description": "SQL and Excel",
+             "created": "2026-12-20T10:00:00Z", "redirect_url": "https://www.adzuna.in/land/ad/1", "contract_time": "full_time"},
+            {"id": 2, "title": "Bad link", "redirect_url": "http://evil.example/2"},
+        ]}
+
+    monkeypatch.setattr(boards, "_get_json", fake_get)
+    jobs = boards.AdzunaSource("id", "key").search("data analyst", 10)
+    assert len(jobs) == 1 and jobs[0].market == "india" and jobs[0].location == "Pune, Maharashtra"
+    assert jobs[0].employment_type == "Full time" and jobs[0].application_url.startswith("https://www.adzuna.in/")
+
+
+def test_adzuna_only_with_a_key(monkeypatch):
+    monkeypatch.setattr(config, "ADZUNA_APP_ID", "")
+    assert "adzuna_india" not in {s.name for s in boards.default_sources()}
+    monkeypatch.setattr(config, "ADZUNA_APP_ID", "id")
+    monkeypatch.setattr(config, "ADZUNA_APP_KEY", "key")
+    assert [s.name for s in boards.default_sources()][:2] == ["jobicy_india", "adzuna_india"]
+
+
+# -------------------------------------------------------------------- queue
+def test_queue_needs_permission_and_a_clear_yes(agent):
     agent.find(PROFILE, BOTH)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    assert item["status"] == "account_unknown" and "Acme" in item["message"] and "note" not in item
-    assert agent.find(PROFILE, BOTH)["jobs"][0]["account"] is None
-
-
-def test_case_1_no_account_means_register_on_their_site(agent):
-    find_ready(agent, has_account=False)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    assert item["status"] == "ready" and item["account_step"] == "register" and item["apply_site"] == "fake.example"
-    result = prepare_and_apply(agent, ["fake:1"])["results"][0]
-    assert result["account_step"] == "register" and "You choose the password there" in result["message"]
-
-
-@pytest.mark.parametrize("check,state", [(None, "check_needed"), ("compromised", "password_compromised")])
-def test_case_2_existing_account_needs_a_clean_check(agent, check, state):
-    find_ready(agent, has_account=True, check=check)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    assert item["status"] == state and item["account"]["has_account"] is True
-
-
-def test_case_2_passed_check_signs_in_and_is_remembered(agent):
-    find_ready(agent, has_account=True, check="passed")
-    # Answering again without a new check keeps the earlier result (the agent remembers it).
-    agent.set_account(PROFILE.profile_id, "fake:1", True)
-    found = agent.find(PROFILE, BOTH)
-    acme = next(j for j in found["jobs"] if j["company"] == "Acme")
-    assert acme["account"]["state"] == "sign_in" and acme["account"]["check_result"] == "passed"
-    result = prepare_and_apply(agent, ["fake:1"])["results"][0]
-    assert result["status"] == "handed_off" and result["account_step"] == "sign_in"
-    assert "Sign in on their page" in result["message"]
-
-
-def test_old_check_is_not_trusted(agent):
-    record = {"has_account": 1, "check_result": "passed", "checked_at": "2020-01-01T00:00:00+00:00"}
-    assert JobHunterAgent.account_state(record) == "check_needed"
-    assert JobHunterAgent.account_state({**record, "has_account": 0}) == "register"
-    assert JobHunterAgent.account_state(None) == "account_unknown"
-
-
-def test_breach_after_the_yes_stops_the_hand_off(agent):
-    find_ready(agent, has_account=True, check="passed")
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    approval = agent.approve(PROFILE.profile_id, [{"job_key": "fake:1", "package_hash": item["package_hash"]}], True)
-    agent.set_account(PROFILE.profile_id, "fake:1", True, "compromised")
-    result = agent.apply(PROFILE.profile_id, approval["approval_id"], BOTH)["results"][0]
-    assert result["status"] == "password_compromised"
-    assert agent.applications(PROFILE.profile_id)["applications"] == []
-
-
-def test_accounts_never_hold_a_password_and_can_be_forgotten(agent):
-    find_ready(agent, has_account=True, check="passed")
+    with pytest.raises(PermissionDeniedError):
+        agent.queue_jobs(PROFILE, ["fake:1"], {Permission.WEB_SEARCH}, confirmed=True)
     with pytest.raises(InvalidInputError):
-        agent.set_account(PROFILE.profile_id, "fake:1", False, "passed")   # nothing to check without an account
+        agent.queue_jobs(PROFILE, ["fake:1"], BOTH, confirmed=False)
     with pytest.raises(InvalidInputError):
-        agent.set_account(PROFILE.profile_id, "evil:1", True)
-    accounts = agent.accounts(PROFILE.profile_id)["accounts"]
-    assert {a["employer"] for a in accounts} == {"Acme", "Beta", "Gamma"}
-    assert not any("password" in key for a in accounts for key in a)
-    assert {a["employer"] for a in agent.forget_account(PROFILE.profile_id, "acme")["accounts"]} == {"Beta", "Gamma"}
-    agent.store.delete_profile(PROFILE.profile_id)
-    assert agent.accounts(PROFILE.profile_id)["accounts"] == []
-
-
-def test_case_3_offers_to_start_preparing(agent):
-    find_ready(agent)
-    result = prepare_and_apply(agent, ["fake:1"])
-    assert result["next_question"] == "Start preparing for this role?"
-    assert result["options"][0] == {"id": "start_preparing", "label": "Yes, start preparing"}
-
-
-def test_only_discovered_jobs_can_be_prepared(agent):
+        agent.queue_jobs(PROFILE, ["evil:999"], BOTH, confirmed=True)       # only jobs Job Hunter found
     with pytest.raises(InvalidInputError):
-        agent.prepare(PROFILE, ["evil:999"], BOTH)
+        agent.queue_jobs(PROFILE, [f"fake:{i}" for i in range(config.MAX_QUEUE_BATCH + 1)], BOTH, confirmed=True)
 
 
-def test_template_note_uses_only_matched_skills(agent):
-    find_ready(agent)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    assert item["status"] == "ready" and item["note_source"] == "template"
-    assert "Python" in item["note"] and "SQL" in item["note"] and "Tableau" in item["note"]
-    assert "Kubernetes" not in item["note"] and not re.search(r"\d", item["note"])
-    assert item["skills_you_cannot_show_yet"] == []
+def test_queue_asks_before_opening_each_site(agent):
+    result = queue(agent, ["fake:1", "fake:2"])
+    assert result["added"] == 2 and [q["job_key"] for q in result["queue"]] == ["fake:1", "fake:2"]
+    assert result["question"] == "Open the application page for Data Analyst at Acme on fake.example?"
+    opened = agent.open_job(PID, "fake:1", BOTH)
+    assert opened["application_url"] == "https://www.fake.example/jobs/1"
+    assert "yourself" in opened["message"] and "doesn't see or fill in" in opened["message"]
+    assert opened["next"]["job_key"] == "fake:2"                         # next in line, still waiting for a yes
+    statuses = {a["job_key"]: a["status_label"] for a in agent.applications(PID)["applications"]}
+    assert statuses == {"fake:1": "Waiting for you to submit", "fake:2": "In your queue"}
 
 
-def test_llm_is_never_used_for_notes(tmp_path, source):
-    llm = FakeLLM(reply="I use Python daily to automate complex pipelines and thrive in remote teams.")
-    agent = JobHunterAgent(ApplicationStore(tmp_path / "t.db"), JobDiscoveryService([source]), llm=llm)
-    find_ready(agent)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    assert item["note_source"] == "template" and llm.prompts == [] and "automate" not in item["note"]
-
-
-def test_approval_must_be_explicit_and_match_content(agent):
-    find_ready(agent)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    good = [{"job_key": item["job_key"], "package_hash": item["package_hash"]}]
+def test_opening_needs_permission_and_a_queued_job(agent):
+    queue(agent, ["fake:1"])
+    with pytest.raises(PermissionDeniedError):
+        agent.open_job(PID, "fake:1", {Permission.WEB_SEARCH})
     with pytest.raises(InvalidInputError):
-        agent.approve(PROFILE.profile_id, good, confirmed=False)
+        agent.open_job(PID, "fake:4", BOTH)
+
+
+def test_skip_moves_a_job_to_the_back(agent):
+    queue(agent, ["fake:1", "fake:2", "fake:4"])
+    assert agent.skip(PID, "fake:1")["next"]["job_key"] == "fake:2"
+    assert [q["job_key"] for q in agent.queue(PID)["queue"]] == ["fake:2", "fake:4", "fake:1"]
+
+
+def test_never_twice(agent):
+    queue(agent, ["fake:1"])
+    again = agent.queue_jobs(PROFILE, ["fake:1"], BOTH, confirmed=True)
+    assert again["added"] == 0 and again["refused"][0]["message"] == ALREADY_QUEUED
+    agent.open_job(PID, "fake:1", BOTH)
+    assert agent.queue_jobs(PROFILE, ["fake:1"], BOTH, confirmed=True)["refused"][0]["message"] == ALREADY_STARTED
+    done = agent.mark_submitted(PID, "fake:1")
+    assert done["next_question"] == "Start preparing for this role?" and done["applied"] == "Data Analyst at Acme"
+    assert agent.queue_jobs(PROFILE, ["fake:1"], BOTH, confirmed=True)["refused"][0]["message"] == ALREADY_APPLIED
     with pytest.raises(ConflictError):
-        agent.approve(PROFILE.profile_id, [{"job_key": "fake:1", "package_hash": "0" * 64}], confirmed=True)
-
-
-def test_apply_hands_off_and_never_claims_submission(agent):
-    find_ready(agent)
-    result = prepare_and_apply(agent, ["fake:1", "fake:2"])
-    assert [r["status"] for r in result["results"]] == ["handed_off", "handed_off"]
-    assert "Nothing has been sent" in result["message"]
-    apps = agent.applications(PROFILE.profile_id)["applications"]
-    assert {a["status_label"] for a in apps} == {"Waiting for you to submit"}
-
-
-def test_approval_is_single_use(agent):
-    find_ready(agent)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    approval = agent.approve(PROFILE.profile_id, [{"job_key": "fake:1", "package_hash": item["package_hash"]}], True)
-    agent.apply(PROFILE.profile_id, approval["approval_id"], BOTH)
-    with pytest.raises(InvalidInputError):
-        agent.apply(PROFILE.profile_id, approval["approval_id"], BOTH)
-
-
-def test_repeat_apply_is_refused(agent):
-    find_ready(agent)
-    prepare_and_apply(agent, ["fake:1"])
-    again = agent.prepare(PROFILE, ["fake:1"], BOTH)
-    assert again["ready_count"] == 0 and again["question"] is None
-    assert again["items"][0] == {"job_key": "fake:1", "title": "Data Analyst", "company": "Acme",
-                                 "status": "already_applied", "message": ALREADY_STARTED}
-    agent.mark_submitted(PROFILE.profile_id, "fake:1")
-    assert agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]["message"] == ALREADY_APPLIED
-    assert agent.prepare(PROFILE, ["fake:1"], BOTH)["message"] == "You have already applied for this role."
-    with pytest.raises(ConflictError):
-        agent.mark_submitted(PROFILE.profile_id, "fake:1")
-    # the search list shows it too
+        agent.mark_submitted(PID, "fake:1")
     assert agent.find(PROFILE, BOTH)["jobs"][0]["application_status"] == "applied"
 
 
-def test_change_after_approval_is_not_applied(agent):
-    find_ready(agent)
-    item = agent.prepare(PROFILE, ["fake:1"], BOTH)["items"][0]
-    approval = agent.approve(PROFILE.profile_id, [{"job_key": "fake:1", "package_hash": item["package_hash"]}], True)
-    other = HunterProfile(PROFILE.profile_id, "Data Analyst", ["sql"], {"sql": "demonstrated"})
-    agent.prepare(other, ["fake:1"], BOTH)            # content changes after the yes
-    result = agent.apply(PROFILE.profile_id, approval["approval_id"], BOTH)
-    assert result["results"][0]["status"] == "changed" and agent.applications(PROFILE.profile_id)["applications"] == []
-
-
-def test_cancel_allows_applying_again_and_profiles_are_separate(agent):
-    find_ready(agent)
-    prepare_and_apply(agent, ["fake:1"])
-    agent.cancel(PROFILE.profile_id, "fake:1")
-    assert agent.prepare(PROFILE, ["fake:1"], BOTH)["ready_count"] == 1
+def test_remove_allows_queueing_again_and_profiles_are_separate(agent):
+    queue(agent, ["fake:1"])
+    agent.cancel(PID, "fake:1")
+    assert agent.queue(PID)["queue"] == []
+    assert agent.queue_jobs(PROFILE, ["fake:1"], BOTH, confirmed=True)["added"] == 1
     other = HunterProfile("another-profile", "Data Analyst", ["sql"])
-    # Accounts belong to a profile too: the other profile must answer for itself.
-    assert agent.prepare(other, ["fake:1"], BOTH)["items"][0]["status"] == "account_unknown"
-    agent.set_account(other.profile_id, "fake:1", False)
-    assert agent.prepare(other, ["fake:1"], BOTH)["ready_count"] == 1
-
-
-def test_batch_limit(agent):
+    assert agent.queue_jobs(other, ["fake:1"], BOTH, confirmed=True)["added"] == 1
+    agent.mark_submitted(PID, "fake:1")                                 # applied without opening through us
     with pytest.raises(InvalidInputError):
-        agent.prepare(PROFILE, [f"fake:{i}" for i in range(config.MAX_APPLICATIONS_PER_BATCH + 1)], BOTH)
+        agent.cancel(PID, "fake:1")
+
+
+def test_every_step_joins_the_activity_record(agent, progress):
+    queue(agent, ["fake:1", "fake:2"])
+    agent.open_job(PID, "fake:1", BOTH)
+    agent.mark_submitted(PID, "fake:1")
+    agent.cancel(PID, "fake:2")
+    log = progress.activity(PID, "jobs")
+    assert [e["text"] for e in log["events"]] == [
+        "Removed from your queue: Senior Data Analyst at Beta",
+        "Applied: Data Analyst at Acme",
+        "Opened the application page: Data Analyst at Acme",
+        "Added 2 jobs to your apply queue",
+        "Searched for jobs in India: 3 openings found",
+    ]
+    assert log["counts"]["jobs"] == 5
+
+
+def test_no_password_note_or_form_feature_remains(agent, tmp_path):
+    import sqlite3
+
+    info = agent.info()
+    text = str(info).lower()
+    assert "password" in text  # only to say it never asks for one
+    assert "never asks for a password" in text and info["regions"][0]["id"] == "india"
+    assert {"LinkedIn", "Naukri", "Unstop"} <= set(info["link_sites"]["india"])
+    queue(agent, ["fake:1"])
+    entry = agent.applications(PID)["applications"][0]
+    assert "note" not in entry and "package_hash" not in entry
+    tables = {r[0] for r in sqlite3.connect(tmp_path / "test.db").execute("SELECT name FROM sqlite_master")}
+    assert "employer_accounts" not in tables and "approvals" not in tables
+    for name in ("prepare", "approve", "apply", "set_account", "accounts"):
+        assert not hasattr(agent, name)
 
 
 # ---------------------------------------------------------------------- API
-def test_job_hunter_api_flow(client, tmp_path, source, monkeypatch):
+def test_job_hunter_api_flow(client, tmp_path, source):
     from main import app
     from routers import job_hunter as router
 
     test_agent = JobHunterAgent(ApplicationStore(tmp_path / "api.db"), JobDiscoveryService([source]))
     app.dependency_overrides[router.get_job_hunter] = lambda: test_agent
     base = {"profile_id": "api-profile-01", "target_role": "Data Analyst", "current_skills": ["python", "sql"]}
+    granted = {**base, "permissions": ["web_search", "apply"]}
     try:
         info = client.get("/job-hunter/info").json()
         assert info["name"] == "Job Hunter" and len(info["novelty"]) >= 5 and len(info["permissions"]) == 2
 
-        links = client.post("/job-hunter/find", json=base).json()
-        assert links["mode"] == "search_links"
+        assert client.post("/job-hunter/find", json=base).json()["mode"] == "search_links"
+        found = client.post("/job-hunter/find", json={**granted, "region": "india"}).json()
+        assert found["mode"] == "can_apply" and found["region"] == "india"
+        assert client.post("/job-hunter/find", json={**granted, "region": "moon"}).status_code == 422
 
-        granted = {**base, "permissions": ["web_search", "apply"]}
-        found = client.post("/job-hunter/find", json=granted).json()
-        assert found["mode"] == "can_apply"
-        acct = client.post("/job-hunter/accounts", json={"profile_id": base["profile_id"], "job_key": "fake:1",
-                                                          "has_account": True, "check": "passed"})
-        assert acct.status_code == 200 and acct.json()["account"]["state"] == "sign_in"
-        assert client.post("/job-hunter/accounts", json={"profile_id": base["profile_id"], "job_key": "fake:1",
-                                                          "has_account": True, "check": "maybe"}).status_code == 422
-        listed = client.get("/job-hunter/accounts", params={"profile_id": base["profile_id"]}).json()
-        assert listed["accounts"][0]["employer"] == "Acme"
-        denied = client.post("/job-hunter/prepare", json={**base, "permissions": ["web_search"], "job_keys": ["fake:1"]})
-        assert denied.status_code == 403
-
-        prepared = client.post("/job-hunter/prepare", json={**granted, "job_keys": ["fake:1"]}).json()
-        assert prepared["question"] == "Are you sure you want to apply to this role matched to your resume?"
-        items = [{"job_key": i["job_key"], "package_hash": i["package_hash"]} for i in prepared["items"]]
-        approval = client.post("/job-hunter/approve", json={"profile_id": base["profile_id"], "items": items, "confirmed": True}).json()
-        applied = client.post("/job-hunter/apply", json={"profile_id": base["profile_id"], "approval_id": approval["approval_id"],
-                                                         "permissions": ["web_search", "apply"]}).json()
-        assert applied["results"][0]["status"] == "handed_off"
-
-        marked = client.post("/job-hunter/applications/mark-submitted", json={"profile_id": base["profile_id"], "job_key": "fake:1"}).json()
+        no_yes = client.post("/job-hunter/queue", json={**granted, "job_keys": ["fake:1"], "confirmed": False})
+        assert no_yes.status_code == 400
+        q = client.post("/job-hunter/queue", json={**granted, "job_keys": ["fake:1"], "confirmed": True}).json()
+        assert q["added"] == 1 and q["question"].startswith("Open the application page for Data Analyst")
+        opened = client.post("/job-hunter/queue/open", json={"profile_id": base["profile_id"], "job_key": "fake:1",
+                                                              "permissions": ["apply"]}).json()
+        assert opened["application_url"].startswith("https://")
+        marked = client.post("/job-hunter/applications/mark-submitted",
+                             json={"profile_id": base["profile_id"], "job_key": "fake:1"}).json()
         assert marked["applications"][0]["status_label"] == "Applied"
-        repeat = client.post("/job-hunter/prepare", json={**granted, "job_keys": ["fake:1"]}).json()
-        assert repeat["message"] == "You have already applied for this role."
+        assert client.get("/job-hunter/queue", params={"profile_id": base["profile_id"]}).json()["queue"] == []
         assert client.get("/job-hunter/applications", params={"profile_id": "bad id!"}).status_code == 422
+        for gone in ("/job-hunter/prepare", "/job-hunter/approve", "/job-hunter/apply", "/job-hunter/accounts",
+                     "/job-hunter/security/pwned-range"):
+            assert client.post(gone, json={}).status_code in (404, 405)
     finally:
         app.dependency_overrides.clear()
-
-
-def test_pwned_range_proxy(client, monkeypatch):
-    import httpx
-
-    seen = {}
-
-    class Response:
-        text = "0018A45C4D1DEF81644B54AB7F969B88D65:3\r\n00D4F6E8FA6EECAD2A3AA415EEC418D38EC:0\r\n"
-
-        def raise_for_status(self):
-            pass
-
-    def fake_get(url, **kwargs):
-        seen["url"], seen["headers"] = url, kwargs["headers"]
-        return Response()
-
-    monkeypatch.setattr(httpx, "get", fake_get)
-    ok = client.post("/job-hunter/security/pwned-range", json={"prefix": "5baa6"})
-    assert ok.status_code == 200 and len(ok.json()["suffixes"]) == 2
-    assert seen["url"].endswith("/range/5BAA6") and seen["headers"]["Add-Padding"] == "true"
-    for bad in ("5BAA", "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8", "zzzzz", "password"):
-        assert client.post("/job-hunter/security/pwned-range", json={"prefix": bad}).status_code == 422
 
 
 # ------------------------------------------------------- plain-language labels

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, Crosshair, Home, MessageCircle, Route, UserRound } from 'lucide-react';
 
+import { Brand } from './components/Brand';
 import { Notice } from './components/ui';
 import { loadProfile, saveProfile } from './lib/profile';
 import { CopilotPage } from './pages/CopilotPage';
@@ -145,7 +146,7 @@ export function App() {
       <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:h-16 sm:px-6 lg:px-8">
           <button onClick={() => go('home')} className="press flex items-center gap-2.5 rounded-lg font-bold text-ink">
-            <Logo />
+            <Brand size={32} />
             <span className="text-[1.05rem] tracking-tight">PathForge</span>
           </button>
           <nav className="ml-auto hidden items-center gap-1 md:flex" aria-label="Main">
@@ -233,19 +234,6 @@ export function App() {
         </div>
       </nav>
     </div>
-  );
-}
-
-/** A path mark: two steps joined by a rising trail. */
-function Logo() {
-  return (
-    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ember text-on-ember shadow-[0_6px_18px_-6px_rgb(245_168_60/0.7)]">
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-        <circle cx="6" cy="17" r="2.2" fill="currentColor" stroke="none" />
-        <circle cx="18" cy="7" r="2.2" fill="currentColor" stroke="none" />
-        <path d="M7.8 15.6c3-1 2.4-5.6 5.6-6.6 1.2-.4 2.2-.6 2.8-.9" strokeDasharray="0.1 3.4" />
-      </svg>
-    </span>
   );
 }
 

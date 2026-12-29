@@ -3,7 +3,6 @@
 
 import { Flame, Sparkles, Target } from 'lucide-react';
 
-import { Tilt } from './effects';
 import { Card, StageDots } from './ui';
 import type { Journey, Plan } from '../types';
 
@@ -49,7 +48,7 @@ export function JourneyCard({ journey, plan, compact = false }: { journey: Journ
         )}
 
         <dl className="mt-5 grid grid-cols-2 gap-3">
-          <Tilt max={12} glare="rgb(76 212 166 / 0.16)" className="rounded-xl border border-line bg-raised px-3.5 py-3">
+          <div className="rounded-xl border border-line bg-raised px-3.5 py-3">
             <dt className="flex items-center gap-1.5 text-xs text-muted">
               <Sparkles className="h-3.5 w-3.5 text-mint" aria-hidden /> Skills learned
             </dt>
@@ -59,13 +58,13 @@ export function JourneyCard({ journey, plan, compact = false }: { journey: Journ
                 <span className="ml-1.5 text-xs font-semibold text-mint">+{journey.learned_this_week} this week</span>
               )}
             </dd>
-          </Tilt>
-          <Tilt max={12} className="rounded-xl border border-line bg-raised px-3.5 py-3">
+          </div>
+          <div className="rounded-xl border border-line bg-raised px-3.5 py-3">
             <dt className="flex items-center gap-1.5 text-xs text-muted">
               <Flame className="h-3.5 w-3.5 text-ember" aria-hidden /> Days in a row
             </dt>
             <dd className="mt-1 text-xl font-bold text-ink">{journey?.streak_days ?? 0}</dd>
-          </Tilt>
+          </div>
         </dl>
 
         {journey && (

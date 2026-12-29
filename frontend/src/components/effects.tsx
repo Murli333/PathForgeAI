@@ -1,9 +1,8 @@
-// Touch and hover effects, one family per part of the app:
-//   Tilt      3D cards that lean toward the pointer or finger, with a light glare and
-//             layers (.tilt-pop) that float forward: Home, Roles, Plan, Profile.
-//   burst     a small spark burst from the tap point, for "I've learned this".
-//   LockOn    Job Hunter's own style: target brackets close in on a card, a scan line
-//             sweeps it once, and a tap sends out a radar ping.
+// A few effects, each with one job:
+//   useTilt   Home's feature tiles lean toward the pointer (or finger, while pressed):
+//             they are the doors into the app, so they invite a touch.
+//   burst     sparks from the tap point when a skill is marked as learned.
+//   LockOn    Job Hunter's target brackets close around a job you've marked.
 // Everything is still with prefers-reduced-motion.
 
 import React, { useCallback, useRef } from 'react';
@@ -11,10 +10,8 @@ import React, { useCallback, useRef } from 'react';
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // -------------------------------------------------------------------- tilt
-type TiltOptions = { max?: number; depth?: number };
-
 /** Pointer handlers that drive the `.tilt` CSS variables. Mouse: on hover. Touch: while pressed. */
-export function useTilt<T extends HTMLElement>({ max = 7, depth = 6 }: TiltOptions = {}) {
+export function useTilt<T extends HTMLElement>({ max = 7, depth = 6 }: { max?: number; depth?: number } = {}) {
   const pressed = useRef(false);
 
   const set = (el: T, e: React.PointerEvent<T>, sink: boolean) => {
@@ -56,23 +53,6 @@ export function useTilt<T extends HTMLElement>({ max = 7, depth = 6 }: TiltOptio
   };
 }
 
-/** A 3D card. `glare` tints the light that follows the pointer (defaults to ember). */
-export const Tilt: React.FC<
-  React.HTMLAttributes<HTMLDivElement> & TiltOptions & { glare?: string; children: React.ReactNode }
-> = ({ max, depth, glare, className = '', style, children, ...rest }) => {
-  const tilt = useTilt<HTMLDivElement>({ max, depth });
-  return (
-    <div
-      {...rest}
-      {...tilt}
-      className={`tilt ${className}`}
-      style={{ ...(glare ? ({ '--glare': glare } as React.CSSProperties) : {}), ...style }}
-    >
-      {children}
-    </div>
-  );
-};
-
 // ------------------------------------------------------------------- burst
 /** Sparks from the tap point. Call with the click or pointer event. */
 export function burst(e: { clientX: number; clientY: number }, color = 'var(--color-mint)') {
@@ -94,27 +74,13 @@ export function burst(e: { clientX: number; clientY: number }, color = 'var(--co
 }
 
 // ------------------------------------------------------------ Job Hunter
-/** Radar ping from the tap point. Needs `ripple-host` (position + overflow) on the element. */
-export function ping(e: React.PointerEvent<HTMLElement>) {
-  if (reduced()) return;
-  const host = e.currentTarget;
-  const r = host.getBoundingClientRect();
-  const dot = document.createElement('span');
-  dot.className = 'ping';
-  dot.style.left = `${e.clientX - r.left}px`;
-  dot.style.top = `${e.clientY - r.top}px`;
-  host.appendChild(dot);
-  dot.addEventListener('animationend', () => dot.remove(), { once: true });
-}
-
-/** Target brackets + one scan sweep on hover; brackets stay locked while `locked`. */
+/** Target brackets around a marked job. They show on hover (mouse) and stay while `locked`. */
 export const LockOn: React.FC<{ locked?: boolean; className?: string; children: React.ReactNode }> = ({
   locked = false,
   className = '',
   children,
 }) => (
-  <div className={`lock ripple-host ${className}`} data-locked={locked} onPointerDown={ping}>
-    <span className="lock-scan" aria-hidden />
+  <div className={`lock ${className}`} data-locked={locked}>
     <span className="lock-c lock-tl" aria-hidden />
     <span className="lock-c lock-tr" aria-hidden />
     <span className="lock-c lock-bl" aria-hidden />

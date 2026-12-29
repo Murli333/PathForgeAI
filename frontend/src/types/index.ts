@@ -78,7 +78,7 @@ export interface Journey {
   goal: string | null;
   stage: string | null;
   stage_history: { stage: string; at: string }[];
-  timeline: { kind: string; text: string; at: string }[];
+  timeline: { kind: string; category: ActivityCategory; text: string; at: string }[];
 }
 
 export interface SkillOutlook {
@@ -103,27 +103,18 @@ export interface CopilotReply {
 
 // ---------------------------------------------------------------- Job Hunter
 export type PermissionId = 'web_search' | 'apply';
-/** What happens with the employer's account (backend: JobHunterAgent.account_state). */
-export type AccountState = 'register' | 'sign_in' | 'account_unknown' | 'check_needed' | 'password_compromised';
-
-/** Remembered per employer. There is no password in here, by design. */
-export interface EmployerAccount {
-  employer: string;
-  site: string;
-  has_account: boolean;
-  check_result: 'passed' | 'compromised' | null;
-  checked_at: string | null;
-  state: AccountState;
-  updated_at: string;
-}
+export type Region = 'india' | 'both' | 'abroad';
+export type Market = 'india' | 'abroad';
 
 export interface HunterInfo {
   name: string;
   tagline: string;
   permissions: { id: PermissionId; title: string; allows: string; if_denied: string }[];
+  regions: { id: Region; label: string }[];
   steps: string[];
   novelty: { title: string; text: string }[];
-  sources: { name: string; site_url: string }[];
+  sources: { name: string; site_url: string; market: Market }[];
+  link_sites: { india: string[]; abroad: string[] };
   limits: string[];
 }
 
@@ -136,15 +127,15 @@ export interface HunterJob {
   source_name: string;
   source_url: string;
   application_url: string;
+  apply_site: string;
   posted_at: string | null;
+  market: Market;
   excerpt: string;
   fit_label: string;
   matched_skills: string[];
   missing_skills: string[];
   reasons: string[];
-  application_status: 'handed_off' | 'applied' | null;
-  apply_site: string;
-  account: EmployerAccount | null;
+  application_status: 'queued' | 'handed_off' | 'applied' | null;
 }
 
 export interface HunterOption {
@@ -152,69 +143,67 @@ export interface HunterOption {
   label: string;
 }
 
+export interface SearchLinkGroup {
+  role: string;
+  links: { site: string; url: string; market: Market }[];
+}
+
 export interface FindResult {
   mode: 'search_links' | 'links_only' | 'can_apply';
+  region: Region;
   apply_blocked_reason: string | null;
   message: string;
   roles_searched: string[];
   jobs: HunterJob[];
-  sources: { name: string; site_url: string; status: string; jobs_found: number }[];
-  search_links: { role: string; links: { site: string; url: string }[] }[];
+  sources: { name: string; site_url: string; status: string; jobs_found: number; market: Market }[];
+  search_links: SearchLinkGroup[];
   options: HunterOption[];
 }
 
-export interface PreparedItem {
-  job_key: string;
-  title: string;
-  company: string;
-  status: 'ready' | 'already_applied' | 'account_unknown' | 'check_needed' | 'password_compromised';
-  message?: string;
-  account_step?: 'register' | 'sign_in';
-  apply_site?: string;
-  source_name?: string;
-  application_url?: string;
-  fit_label?: string;
-  skills_you_bring?: string[];
-  skills_you_cannot_show_yet?: string[];
-  note?: string;
-  package_hash?: string;
-}
-
-export interface PrepareResult {
-  items: PreparedItem[];
-  ready_count: number;
-  question: string | null;
-  message: string | null;
-}
-
-export interface ApplyResultItem {
-  job_key: string;
-  title?: string;
-  company?: string;
-  source_name?: string;
-  application_url?: string;
-  note?: string;
-  status: 'handed_off' | 'applied' | 'already_applied' | 'changed' | AccountState;
-  message: string;
-  account_step?: 'register' | 'sign_in';
-  apply_site?: string;
-}
-
-export interface ApplyResult {
-  results: ApplyResultItem[];
-  message: string;
-  next_question: string | null;
-  options: HunterOption[];
-}
-
+/** One entry in the apply queue or the application record. No form data, ever. */
 export interface Application {
   job_key: string;
   title: string;
   company: string;
   source_name: string;
   application_url: string;
-  note: string;
-  status: 'handed_off' | 'applied';
+  apply_site: string;
+  status: 'queued' | 'handed_off' | 'applied';
   status_label: string;
+  added_at: string;
   updated_at: string;
+}
+
+export interface QueueState {
+  queue: Application[];
+  next: Application | null;
+  question: string | null;
+}
+
+export interface QueueResult extends QueueState {
+  added: number;
+  refused: { job_key: string; title: string; company: string; status: string; message: string }[];
+}
+
+export interface OpenResult extends QueueState {
+  job_key: string;
+  application_url: string;
+  apply_site: string;
+  message: string;
+}
+
+// ---------------------------------------------------------------- activity
+export type ActivityCategory = 'learning' | 'jobs' | 'assistant';
+
+export interface ActivityEvent {
+  kind: string;
+  category: ActivityCategory;
+  text: string;
+  at: string;
+}
+
+export interface ActivityLog {
+  events: ActivityEvent[];
+  counts: Record<ActivityCategory, number>;
+  total: number;
 }

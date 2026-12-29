@@ -5,6 +5,9 @@ expired postings, and remember what was found.
 Results are cached per (board, query) for an hour so repeated searches do
 not hammer free public APIs. If one board fails, the others still answer
 and the failure is reported, never hidden.
+
+Region: "india" (default) asks only boards covering India, "abroad" only the
+others, "both" all of them, India boards first.
 """
 
 from __future__ import annotations
@@ -14,10 +17,16 @@ import re
 import time
 
 from core import config
-from integrations.job_sources.base import JobPosting, JobSource, JobSourceError
+from integrations.job_sources.base import MARKETS, JobPosting, JobSource, JobSourceError
 from integrations.job_sources.boards import default_sources
 
 logger = logging.getLogger("pathforge.jobs")
+REGIONS = ("india", "abroad", "both")
+
+
+def _covers(source: JobSource, region: str) -> bool:
+    markets = getattr(source, "markets", set(MARKETS))
+    return region == "both" or region in markets
 
 
 def _dedupe_key(job: JobPosting) -> str:
@@ -39,13 +48,15 @@ class JobDiscoveryService:
         self._cache[key] = (time.time(), jobs)
         return jobs
 
-    def search(self, queries: list[str], limit: int = config.JOB_SEARCH_MAX_RESULTS) -> dict:
+    def search(self, queries: list[str], limit: int = config.JOB_SEARCH_MAX_RESULTS, region: str = "india") -> dict:
         """queries: role names / keywords only. Returns {'jobs': [JobPosting], 'sources': [status]}."""
+        if region not in REGIONS:
+            raise ValueError(f"Unknown region: {region}")
         queries = [q.strip() for q in queries if q and q.strip()][:3]
         found: dict[str, JobPosting] = {}
         seen: set[str] = set()
         statuses = []
-        for source in self.sources:
+        for source in (s for s in self.sources if _covers(s, region)):
             count, error = 0, None
             for query in queries:
                 try:
@@ -69,5 +80,6 @@ class JobDiscoveryService:
                 "site_url": source.site_url,
                 "status": "unavailable" if error else "ok",
                 "jobs_found": count,
+                "market": "india" if "india" in getattr(source, "markets", set()) else "abroad",
             })
         return {"jobs": list(found.values()), "sources": statuses}
