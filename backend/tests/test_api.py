@@ -46,3 +46,12 @@ def test_cors_for_vite_dev_server(client):
     resp = client.options("/analyze", headers={
         "Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"})
     assert resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+def test_trending_skills_are_real_and_technical(client):
+    body = client.get("/skills/trending", params={"limit": 10}).json()
+    names = [s["name"] for s in body["skills"]]
+    assert len(names) == 10 and names[0] == "Python"            # most asked-for technical skill in the data
+    assert "Communication" not in names                          # soft skills are left out
+    assert all(s["outlook_label"] for s in body["skills"][:3])
+    assert client.get("/skills/trending", params={"limit": 999}).status_code == 422

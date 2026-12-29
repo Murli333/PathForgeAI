@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Check, MessageCircle, PartyPopper, Sparkles, Undo2 } from 'lucide-react';
 
 import type { PageProps } from '../App';
-import { JourneyCard } from '../components/JourneyCard';
 import { burst } from '../components/effects';
 import { Button, Card, Empty, Notice, PageTitle, Skeleton, StageDots, Tag, toneFor, trackPointer } from '../components/ui';
 import { skillName } from '../lib/profile';
@@ -13,7 +12,6 @@ export function PlanPage({
   plan,
   planLoading,
   planError,
-  journey,
   go,
   hasProfile,
 }: PageProps & { hasProfile: boolean }) {
@@ -64,7 +62,7 @@ export function PlanPage({
       />
 
       {cheer && (
-        <div className="fixed inset-x-4 bottom-24 z-40 mx-auto max-w-sm md:bottom-8" role="status">
+        <div className="fixed inset-x-4 bottom-6 z-40 mx-auto max-w-sm" role="status">
           <div className="flex animate-rise items-center gap-3 rounded-2xl border border-mint/30 bg-surface px-4 py-3 text-sm text-ink shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)]">
             <PartyPopper className="h-5 w-5 shrink-0 text-mint" aria-hidden />
             <span>
@@ -81,7 +79,7 @@ export function PlanPage({
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* Start here: the one thing to do now. */}
           {start ? (
             <section className="relative overflow-hidden rounded-2xl border border-ember/35 bg-gradient-to-br from-ember/[0.14] via-surface to-surface p-5 sm:p-7">
@@ -167,7 +165,7 @@ export function PlanPage({
           )}
         </div>
 
-        <div className="space-y-5 lg:sticky lg:top-24">
+        <div className="min-w-0 space-y-5 lg:sticky lg:top-24">
           <Card>
             <h2 className="text-sm font-medium text-muted">Where you stand</h2>
             <p className="mt-2 text-2xl font-bold text-ink">{stand.stage}</p>
@@ -207,7 +205,6 @@ export function PlanPage({
             </Card>
           )}
 
-          <JourneyCard journey={journey} plan={null} compact />
         </div>
       </div>
     </div>

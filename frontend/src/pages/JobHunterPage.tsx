@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Globe2, ListChecks, MapPin, Route, Search } from 'lucide-react';
 
 import type { PageProps } from '../App';
-import { ApplicationsList } from '../components/ApplicationsList';
 import { LockOn } from '../components/effects';
 import { Button, Card, Empty, Notice, PageTitle, Spinner, Tag, toneFor } from '../components/ui';
 import { listSkills } from '../lib/profile';
@@ -19,7 +18,7 @@ import {
   SearchLinkGroup,
 } from '../types';
 
-type View = 'hunt' | 'applications' | 'about';
+type View = 'hunt' | 'about';
 type Step = 'choose' | 'jobs' | 'confirm' | 'queue';
 const MAX_MARK = 10;
 
@@ -117,7 +116,6 @@ export function JobHunterPage({ profile, setProfile, go, hasProfile }: PageProps
         {(
           [
             ['hunt', 'Find jobs'],
-            ['applications', 'My applications'],
             ['about', 'About'],
           ] as [View, string][]
         ).map(([key, label]) => (
@@ -138,13 +136,6 @@ export function JobHunterPage({ profile, setProfile, go, hasProfile }: PageProps
       {error && <Notice tone="error">{error}</Notice>}
 
       {view === 'about' && <About info={info} />}
-      {view === 'applications' && (
-        <ApplicationsList
-          profileId={profile.profileId}
-          onLoaded={(apps) => setQueue((q) => (q ? { ...q, queue: apps.filter((a) => a.status === 'queued') } : q))}
-          emptyAction={<Button onClick={() => setView('hunt')}>Find jobs</Button>}
-        />
-      )}
 
       {view === 'hunt' && (
         <>
@@ -195,7 +186,7 @@ export function JobHunterPage({ profile, setProfile, go, hasProfile }: PageProps
               refused={refused}
               onPrepare={startPreparing}
               onFindMore={restart}
-              onRecord={() => setView('applications')}
+              onRecord={() => go('profile')}
             />
           )}
         </>
@@ -370,7 +361,7 @@ function postedWords(iso: string | null): string | null {
 
 function StickyBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky bottom-24 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-line-strong bg-surface/90 p-3 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.95)] backdrop-blur-xl md:bottom-6">
+    <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-line-strong bg-surface/90 p-3 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.95)] backdrop-blur-xl ">
       {children}
     </div>
   );

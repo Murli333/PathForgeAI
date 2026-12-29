@@ -113,7 +113,7 @@ export function HomePage({ profile, setProfile, plan, journey, go }: PageProps) 
       <PageTitle title="Your profile" subtitle="What we found in your resume. Fix anything that looks wrong." />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card>
             <h2 className="text-base font-semibold text-ink">Your skills</h2>
             {shown.length > 0 && (
@@ -153,7 +153,7 @@ export function HomePage({ profile, setProfile, plan, journey, go }: PageProps) 
         </div>
 
         {/* Phones show the journey and goal first; desktops keep them in the side column. */}
-        <div className="order-first space-y-5 lg:sticky lg:top-24 lg:order-none">
+        <div className="order-first min-w-0 space-y-5 lg:sticky lg:top-24 lg:order-none">
           <JourneyCard journey={journey} plan={plan} />
 
           <Card>

@@ -78,7 +78,21 @@ function hunterBase(p: Profile, permissions: PermissionId[]) {
   };
 }
 
+/** A skill employers ask for often (GET /skills/trending). */
+export interface TrendingSkill {
+  skill: string;
+  name: string;
+  category: string | null;
+  outlook_label: string | null;
+  ai_label: string | null;
+}
+
 export const api = {
+  skills: {
+    trending: (limit = 24) =>
+      request<{ skills: TrendingSkill[] }>(`/skills/trending?limit=${limit}`).then((r) => r.skills),
+  },
+
   health: () => request<{ status: string }>('/health', {}, 4000),
 
   roles: () => request<{ roles: string[] }>('/roles').then((r) => r.roles),

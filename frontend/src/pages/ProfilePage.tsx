@@ -135,7 +135,7 @@ export function ProfilePage({ profile, setProfile, plan, journey, go }: PageProp
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Activity record */}
-        <section aria-labelledby="activity">
+        <section aria-labelledby="activity" className="min-w-0">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="activity" className="text-xl font-bold tracking-tight text-ink">
@@ -198,7 +198,7 @@ export function ProfilePage({ profile, setProfile, plan, journey, go }: PageProp
           </Card>
         </section>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <section aria-labelledby="learned">
             <div className="mb-4 flex items-end justify-between gap-3">
               <h2 id="learned" className="text-xl font-bold tracking-tight text-ink">
