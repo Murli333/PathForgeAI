@@ -137,6 +137,29 @@ python -m pytest -m "not slow"     # fast suite: no model download, no LLM calls
 
 ---
 
+## Putting it online
+
+PathForge has two parts, hosted separately.
+
+**Frontend (Netlify).** `netlify.toml` builds `frontend/` and publishes only `frontend/dist`.
+Without a backend address the site still loads, and says that its analysis server isn't connected.
+
+**Backend (any host that runs Python or Docker).** The `Dockerfile` at the repository root packages
+`backend/` with `data/` and the embedding model. It needs about 2 GB of memory (PyTorch), so a free
+Hugging Face Space (Docker, 16 GB) suits it better than small free tiers.
+
+1. Deploy the backend from this repository (Hugging Face Spaces: create a Docker Space and push this repo;
+   Render or Railway: create a web service from the repo, Docker runtime).
+2. On the backend host, set:
+   - `FRONTEND_ORIGIN` = `https://pathforgebymurli.netlify.app` (otherwise browsers block the requests);
+   - `GEMINI_API_KEY` for the assistant (optional `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`);
+   - `PORT` if the host doesn't set it (Hugging Face Spaces: `7860`).
+3. In Netlify, set `VITE_API_BASE_URL` to the backend's `https://` address and redeploy (the value is
+   built into the app).
+
+Saved progress lives in `data/app_state/pathforge.db`; on hosts without persistent storage it resets
+when the backend restarts.
+
 ## Privacy and guardrails
 
 - The resume file is read once and never stored, and resume text is never sent to the language model.

@@ -15,7 +15,7 @@ import { JobHunterPage } from './pages/JobHunterPage';
 import { PlanPage } from './pages/PlanPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RolesPage } from './pages/RolesPage';
-import { api } from './services/api';
+import { API_CONNECTED, api } from './services/api';
 import { ChatTurn, Journey, Plan, Profile } from './types';
 
 // PathForge is one continuous page: every stop of the journey in order, top to bottom.
@@ -309,7 +309,19 @@ export function App() {
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6 sm:pt-10 lg:px-8">
         {!online && (
           <div className="mb-6">
-            <Notice tone="error">PathForge can't reach its server. Start the backend, then reload this page.</Notice>
+            {API_CONNECTED ? (
+              <Notice tone="error">PathForge can't reach its server. Start the backend, then reload this page.</Notice>
+            ) : (
+              <Notice tone="info">
+                You're looking at PathForge's interface. Its analysis server isn't connected to this site yet, so
+                resume analysis, plans, roles, the assistant and Job Hunter won't respond here. To try everything, run
+                it on your computer using the steps in the{' '}
+                <a href={OWNER.repo} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                  project on GitHub
+                </a>
+                .
+              </Notice>
+            )}
           </div>
         )}
 

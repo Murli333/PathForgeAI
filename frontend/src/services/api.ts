@@ -21,10 +21,20 @@ import {
   SkillOutlook,
 } from '../types';
 
-// The backend runs on port 8000 of the same machine that served this page, so a phone on the
-// same Wi-Fi reaches it too. Set VITE_API_BASE_URL to point somewhere else (e.g. a hosted API).
+// Where the backend lives:
+//  * VITE_API_BASE_URL when set at build time (the hosted site: an https:// address);
+//  * otherwise port 8000 of the machine that served this page, but only on localhost or a home
+//    network address (so a phone on the same Wi-Fi works);
+//  * otherwise nowhere: a hosted copy with no backend configured says so instead of timing out.
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/;
+const CONFIGURED: string = (import.meta as any).env?.VITE_API_BASE_URL || '';
+
 export const API_BASE_URL: string =
-  (import.meta as any).env?.VITE_API_BASE_URL || `${window.location.protocol}//${window.location.hostname}:8000`;
+  CONFIGURED.replace(/\/$/, '') ||
+  (LOCAL_HOST.test(window.location.hostname) ? `${window.location.protocol}//${window.location.hostname}:8000` : '');
+
+/** False on a hosted copy of the app that has no backend address configured. */
+export const API_CONNECTED = API_BASE_URL !== '';
 
 export class ApiError extends Error {
   status: number;
@@ -35,6 +45,9 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<T> {
+  if (!API_CONNECTED) {
+    throw new ApiError("PathForge's analysis server isn't connected to this site yet.", 0);
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;

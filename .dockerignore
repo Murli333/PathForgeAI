@@ -1,0 +1,15 @@
+# Only backend/ and data/ go into the image. Never secrets or local user data.
+.git
+.env
+*.env
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+data/app_state
+data/legacy_v1
+frontend
+notebooks
+docs
+assests
+utils
+career_env
