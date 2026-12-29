@@ -180,7 +180,7 @@ AI_EXPOSURE_BANDS: list[tuple[float, str]] = [
 APP_DB_PATH = _path_from_env("APP_DB_PATH", DATA_DIR / "app_state" / "pathforge.db")  # git-ignored
 JOB_SEARCH_CACHE_SECONDS = int(os.getenv("JOB_SEARCH_CACHE_SECONDS", "3600"))  # be polite to free APIs
 JOB_SEARCH_TIMEOUT_SECONDS = float(os.getenv("JOB_SEARCH_TIMEOUT_SECONDS", "15"))
-JOB_SEARCH_MAX_RESULTS = 30
+JOB_SEARCH_MAX_RESULTS = 40
 JOB_MATCH_WEIGHTS: dict[str, float] = {
     "skill_coverage": 0.70,   # share of the posting's technical skills the user has
     "title_alignment": 0.30,  # overlap between the posting title and the target role
@@ -191,6 +191,7 @@ JOB_MIN_SKILLS_FOR_FULL_COVERAGE = 3
 JOB_FIT_BANDS: list[tuple[float, str]] = [
     (0.65, "Strong fit"), (0.45, "Good fit"), (0.25, "Possible fit"), (0.0, "Stretch"),
 ]
+WARMUP_JOB_BOARDS = os.getenv("WARMUP_JOB_BOARDS", "true").lower() == "true"  # preload company boards at start-up
 MAX_QUEUE_BATCH = 10  # jobs that can be added to the apply queue at once
 # Optional India job source (free key from developer.adzuna.com). Without it, India
 # results come from Jobicy's "open to India" remote roles plus links to Indian job sites.

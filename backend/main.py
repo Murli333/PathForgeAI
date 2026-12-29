@@ -31,6 +31,16 @@ async def lifespan(_: FastAPI):
         from services.embedding_service import semantic_available
 
         threading.Thread(target=semantic_available, name="warmup", daemon=True).start()
+    if config.WARMUP_JOB_BOARDS:
+        # Read the company job boards in the background, so the first job search is quick.
+        from routers.job_hunter import get_job_hunter
+
+        def warm_boards():
+            for source in get_job_hunter().discovery.sources:
+                if hasattr(source, "warm"):
+                    source.warm()
+
+        threading.Thread(target=warm_boards, name="warm-job-boards", daemon=True).start()
     yield
 
 

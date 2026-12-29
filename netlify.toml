@@ -1,0 +1,26 @@
+# Netlify: build the React app in frontend/ and publish only its output (frontend/dist).
+# Without this, Netlify published the raw repository (backend code, notebooks, data).
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 8 needs Node 20.19+ or 22.12+.
+  NODE_VERSION = "22"
+  # Set VITE_API_BASE_URL in Netlify's site settings (Environment variables) to the
+  # backend's https:// address, then redeploy: the value is built into the app.
+
+# The app is one page with #/ links, so no redirect rules are needed.
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

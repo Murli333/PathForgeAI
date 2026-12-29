@@ -37,14 +37,15 @@ def _dedupe_key(job: JobPosting) -> str:
 class JobDiscoveryService:
     def __init__(self, sources: list[JobSource] | None = None):
         self.sources = sources if sources is not None else default_sources()
-        self._cache: dict[tuple[str, str], tuple[float, list[JobPosting]]] = {}
+        self._cache: dict[tuple[str, str, str], tuple[float, list[JobPosting]]] = {}
 
-    def _search_source(self, source: JobSource, query: str, limit: int) -> list[JobPosting]:
-        key = (source.name, query.casefold())
+    def _search_source(self, source: JobSource, query: str, limit: int, region: str) -> list[JobPosting]:
+        regional = getattr(source, "accepts_region", False)
+        key = (source.name, query.casefold(), region if regional else "")
         cached = self._cache.get(key)
         if cached and time.time() - cached[0] < config.JOB_SEARCH_CACHE_SECONDS:
             return cached[1]
-        jobs = source.search(query, limit)
+        jobs = source.search(query, limit, region=region) if regional else source.search(query, limit)
         self._cache[key] = (time.time(), jobs)
         return jobs
 
@@ -60,7 +61,7 @@ class JobDiscoveryService:
             count, error = 0, None
             for query in queries:
                 try:
-                    results = self._search_source(source, query, limit)
+                    results = self._search_source(source, query, limit, region)
                 except JobSourceError as exc:
                     error = str(exc)
                     logger.warning("Job source %s failed: %s", source.name, error)
@@ -69,7 +70,7 @@ class JobDiscoveryService:
                     dedupe = _dedupe_key(job)
                     if job.job_key in found or dedupe in seen or not job.title or not job.application_url:
                         continue
-                    if job.is_expired():
+                    if job.is_expired() or (region != "both" and job.market != region):
                         continue
                     found[job.job_key] = job
                     seen.add(dedupe)

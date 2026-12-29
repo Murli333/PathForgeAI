@@ -10,6 +10,10 @@ Adzuna     https://api.adzuna.com/v1/api/jobs/in/search/1   jobs located in Indi
            Optional: only used when ADZUNA_APP_ID and ADZUNA_APP_KEY are set (free key at
            developer.adzuna.com). Terms: label each listing "Adzuna" with a link to the local site.
 
+Company boards  Greenhouse, Lever, Ashby and SmartRecruiters public job-board APIs for a list
+           of employers with offices in India (company_boards.py). These APIs are published for
+           showing a company's openings elsewhere; applying always happens on the company's page.
+
 LinkedIn, Naukri, Unstop, Indeed, Foundit, Internshala and Wellfound offer no public job API
 (and forbid scraping), so Job Hunter only builds search links to them (see
 JobHunterAgent.search_links); it never fetches their pages.
@@ -41,6 +45,38 @@ _STOPWORDS = {"senior", "junior", "lead", "sr", "jr", "ii", "iii", "staff", "pri
 
 def query_tokens(query: str) -> list[str]:
     return [t for t in re.findall(r"[a-z0-9+#.]+", query.casefold()) if t not in _STOPWORDS]
+
+
+# Job titles say the same thing many ways: "BI Engineer" and "Business Intelligence
+# Developer" are one role. Both sides are rewritten to one vocabulary before comparing.
+_PHRASES = [
+    (r"business intelligence", "bi"), (r"machine learning", "ml"), (r"artificial intelligence", "ai"),
+    (r"front[\s-]?end", "frontend"), (r"back[\s-]?end", "backend"), (r"full[\s-]?stack", "fullstack"),
+    (r"dev[\s-]?ops", "devops"), (r"quality assurance", "qa"), (r"site reliability", "sre"),
+    (r"user experience", "ux"), (r"user interface", "ui"), (r"data warehouse", "dwh"),
+]
+_SYNONYMS = {"developer": "engineer", "programmer": "engineer", "dev": "engineer", "swe": "engineer",
+             "analytics": "analyst", "scientists": "scientist", "engineers": "engineer"}
+
+
+def _canonical(text: str) -> list[str]:
+    text = text.casefold()
+    for pattern, short in _PHRASES:
+        text = re.sub(pattern, short, text)
+    return [_SYNONYMS.get(t, t) for t in query_tokens(text)]
+
+
+def title_matches(query: str, title: str) -> bool:
+    """
+    True when a job title is the role being searched for. Every word of the role must
+    appear; for roles of three or more words one may be missing, but never the last
+    (the job itself: engineer, analyst, designer ...).
+    """
+    want, have = _canonical(query), set(_canonical(title))
+    if not want:
+        return False
+    hits = sum(1 for t in want if t in have)
+    return hits == len(want) or (len(want) >= 3 and hits >= len(want) - 1 and want[-1] in have)
 
 
 def _get_json(url: str, params: dict | None = None) -> dict:
@@ -119,15 +155,13 @@ class ArbeitnowSource:
         return self._page
 
     def search(self, query: str, limit: int) -> list[JobPosting]:
-        tokens = query_tokens(query)
-        if not tokens:
+        if not query_tokens(query):
             return []
         retrieved = now_iso()
         jobs = []
         for item in self._latest():
             title = clean_label(item.get("title"))
-            title_tokens = set(query_tokens(title))
-            if not all(t in title_tokens for t in tokens):
+            if not title_matches(query, title):
                 continue
             url = str(item.get("url") or "")
             if not url.startswith("https://www.arbeitnow.com/"):
@@ -205,7 +239,9 @@ class AdzunaSource:
 
 def default_sources() -> list:
     """India first. Adzuna joins only when its key is configured."""
-    sources: list = [JobicySource(geo="india")]
+    from integrations.job_sources.company_boards import CompanyBoardsSource
+
+    sources: list = [CompanyBoardsSource(), JobicySource(geo="india")]
     if config.ADZUNA_APP_ID and config.ADZUNA_APP_KEY:
         sources.append(AdzunaSource(config.ADZUNA_APP_ID, config.ADZUNA_APP_KEY))
     sources += [JobicySource(), ArbeitnowSource()]
